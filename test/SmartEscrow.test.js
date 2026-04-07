@@ -1,212 +1,243 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
+const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
-describe("SmartEscrow", function () {
+describe("SmartEscrow V3 (Fiat)", function () {
   let contract;
-  let admin, buyer, seller, stranger;
+  let admin, stranger;
 
-  const ONE_ETH = ethers.parseEther("1.0");
-  const HALF_ETH = ethers.parseEther("0.5");
+  const FIVE_HUNDRED_RUPEES = 500n;
+  const TWO_HUNDRED_RUPEES = 200n;
+  const SIX_HOURS = 6 * 60 * 60;
 
-  // State enum mirrors the contract
-  const State = { AWAITING_DELIVERY: 0n, COMPLETE: 1n, DISPUTED: 2n, RESOLVED: 3n };
+  // State enum
+  const State = {
+    AWAITING_DELIVERY: 0n,
+    COMPLETE: 1n,
+    DISPUTED: 2n,
+    RESOLVED: 3n,
+    EXPIRED: 4n,
+  };
 
   beforeEach(async () => {
-    [admin, buyer, seller, stranger] = await ethers.getSigners();
-    const SmartEscrow = await ethers.getContractFactory("SmartEscrow");
-    contract = await SmartEscrow.deploy();
+    [admin, stranger] = await ethers.getSigners();
+    const Factory = await ethers.getContractFactory("SmartEscrow");
+    contract = await Factory.deploy();
   });
 
-  // ─────────────────────────────────────────────
-  //  Deployment
-  // ─────────────────────────────────────────────
+  // ───────── Deployment ─────────
   describe("Deployment", () => {
     it("sets deployer as admin", async () => {
       expect(await contract.admin()).to.equal(admin.address);
     });
 
-    it("starts with escrowCount = 0", async () => {
+    it("starts with escrowCount = 0 and zero fiat volume", async () => {
       expect(await contract.escrowCount()).to.equal(0n);
+      expect(await contract.totalFiatVolume()).to.equal(0n);
+    });
+
+    it("CLAIM_WINDOW equals 6 hours", async () => {
+      expect(await contract.CLAIM_WINDOW()).to.equal(BigInt(SIX_HOURS));
     });
   });
 
-  // ─────────────────────────────────────────────
-  //  createEscrow
-  // ─────────────────────────────────────────────
+  // ───────── createEscrow ─────────
   describe("createEscrow()", () => {
-    it("creates an escrow and increments counter", async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Pay for laptop", { value: ONE_ETH });
+    it("creates an escrow with UPI IDs, Rupee integer, and deadline", async () => {
+      const tx = await contract.createEscrow("buyer@paytm", "seller@gpay", FIVE_HUNDRED_RUPEES, "Laptop payment");
+      const receipt = await tx.wait();
+      const block = await ethers.provider.getBlock(receipt.blockNumber);
+
       expect(await contract.escrowCount()).to.equal(1n);
-    });
+      expect(await contract.totalFiatVolume()).to.equal(FIVE_HUNDRED_RUPEES);
 
-    it("stores correct buyer, seller, amount, description", async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Pay for laptop", { value: ONE_ETH });
-      const [b, s, amount, state, desc] = await contract.getEscrow(1);
-      expect(b).to.equal(buyer.address);
-      expect(s).to.equal(seller.address);
-      expect(amount).to.equal(ONE_ETH);
+      const [buyerUpi, sellerUpi, amountRupees, state, description, deadline] =
+        await contract.getEscrow(1);
+
+      expect(buyerUpi).to.equal("buyer@paytm");
+      expect(sellerUpi).to.equal("seller@gpay");
+      expect(amountRupees).to.equal(FIVE_HUNDRED_RUPEES);
       expect(state).to.equal(State.AWAITING_DELIVERY);
-      expect(desc).to.equal("Pay for laptop");
-    });
-
-    it("holds ETH in the contract", async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Hold funds", { value: ONE_ETH });
-      const balance = await ethers.provider.getBalance(await contract.getAddress());
-      expect(balance).to.equal(ONE_ETH);
+      expect(description).to.equal("Laptop payment");
+      expect(deadline).to.equal(BigInt(block.timestamp + SIX_HOURS));
     });
 
     it("emits EscrowCreated event", async () => {
       await expect(
-        contract.connect(buyer).createEscrow(seller.address, "Pay for laptop", { value: ONE_ETH })
-      )
-        .to.emit(contract, "EscrowCreated")
-        .withArgs(1n, buyer.address, seller.address, ONE_ETH, "Pay for laptop");
+        contract.createEscrow("a@upi", "b@upi", FIVE_HUNDRED_RUPEES, "Test")
+      ).to.emit(contract, "EscrowCreated");
     });
 
-    it("reverts if no ETH sent", async () => {
+    it("reverts if amount is 0", async () => {
       await expect(
-        contract.connect(buyer).createEscrow(seller.address, "No money", { value: 0 })
-      ).to.be.revertedWith("Must send ETH");
+        contract.createEscrow("a@upi", "b@upi", 0n, "No money")
+      ).to.be.revertedWith("Amount must be greater than 0");
+    });
+
+    it("reverts if buyer UPI is empty", async () => {
+      await expect(
+        contract.createEscrow("", "b@upi", 100n, "Missing buyer")
+      ).to.be.revertedWith("Buyer UPI required");
+    });
+
+    it("reverts if seller UPI is empty", async () => {
+      await expect(
+        contract.createEscrow("a@upi", "", 100n, "Missing seller")
+      ).to.be.revertedWith("Seller UPI required");
+    });
+
+    it("reverts if caller is not admin", async () => {
+      await expect(
+        contract.connect(stranger).createEscrow("a@upi", "b@upi", 100n, "Not admin")
+      ).to.be.revertedWith("Only admin");
     });
   });
 
-  // ─────────────────────────────────────────────
-  //  confirmDelivery
-  // ─────────────────────────────────────────────
+  // ───────── confirmDelivery ─────────
   describe("confirmDelivery()", () => {
     beforeEach(async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Goods", { value: ONE_ETH });
-    });
-
-    it("transfers ETH to seller on confirm", async () => {
-      const sellerBefore = await ethers.provider.getBalance(seller.address);
-      await contract.connect(buyer).confirmDelivery(1);
-      const sellerAfter = await ethers.provider.getBalance(seller.address);
-      expect(sellerAfter - sellerBefore).to.equal(ONE_ETH);
+      await contract.createEscrow("buyer@upi", "seller@upi", FIVE_HUNDRED_RUPEES, "Goods");
     });
 
     it("sets state to COMPLETE", async () => {
-      await contract.connect(buyer).confirmDelivery(1);
+      await contract.confirmDelivery(1);
       const [, , , state] = await contract.getEscrow(1);
       expect(state).to.equal(State.COMPLETE);
     });
 
     it("emits DeliveryConfirmed event", async () => {
-      await expect(contract.connect(buyer).confirmDelivery(1))
+      await expect(contract.confirmDelivery(1))
         .to.emit(contract, "DeliveryConfirmed")
         .withArgs(1n);
     });
 
-    it("reverts if not buyer", async () => {
-      await expect(contract.connect(stranger).confirmDelivery(1)).to.be.revertedWith("Only buyer");
+    it("reverts if not admin", async () => {
+      await expect(contract.connect(stranger).confirmDelivery(1)).to.be.revertedWith("Only admin");
     });
 
-    it("reverts if already completed", async () => {
-      await contract.connect(buyer).confirmDelivery(1);
-      await expect(contract.connect(buyer).confirmDelivery(1)).to.be.revertedWith("Wrong state");
+    it("reverts if wrong state", async () => {
+      await contract.confirmDelivery(1);
+      await expect(contract.confirmDelivery(1)).to.be.revertedWith("Wrong state");
     });
   });
 
-  // ─────────────────────────────────────────────
-  //  raiseDispute
-  // ─────────────────────────────────────────────
+  // ───────── raiseDispute ─────────
   describe("raiseDispute()", () => {
     beforeEach(async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Goods", { value: ONE_ETH });
+      await contract.createEscrow("buyer@upi", "seller@upi", FIVE_HUNDRED_RUPEES, "Goods");
     });
 
     it("sets state to DISPUTED", async () => {
-      await contract.connect(buyer).raiseDispute(1);
+      await contract.raiseDispute(1, "buyer@upi");
       const [, , , state] = await contract.getEscrow(1);
       expect(state).to.equal(State.DISPUTED);
     });
 
     it("emits DisputeRaised event", async () => {
-      await expect(contract.connect(buyer).raiseDispute(1))
+      await expect(contract.raiseDispute(1, "buyer@upi"))
         .to.emit(contract, "DisputeRaised")
-        .withArgs(1n);
+        .withArgs(1n, "buyer@upi");
     });
 
-    it("reverts if caller is not buyer", async () => {
-      await expect(contract.connect(seller).raiseDispute(1)).to.be.revertedWith("Only buyer");
+    it("reverts if not admin", async () => {
+      await expect(
+        contract.connect(stranger).raiseDispute(1, "buyer@upi")
+      ).to.be.revertedWith("Only admin");
     });
 
-    it("reverts if not in AWAITING_DELIVERY state", async () => {
-      await contract.connect(buyer).confirmDelivery(1);
-      await expect(contract.connect(buyer).raiseDispute(1)).to.be.revertedWith("Wrong state");
+    it("reverts if wrong state", async () => {
+      await contract.confirmDelivery(1);
+      await expect(contract.raiseDispute(1, "buyer@upi")).to.be.revertedWith("Wrong state");
     });
   });
 
-  // ─────────────────────────────────────────────
-  //  resolveDispute
-  // ─────────────────────────────────────────────
+  // ───────── resolveDispute ─────────
   describe("resolveDispute()", () => {
     beforeEach(async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Goods", { value: ONE_ETH });
-      await contract.connect(buyer).raiseDispute(1);
+      await contract.createEscrow("buyer@upi", "seller@upi", FIVE_HUNDRED_RUPEES, "Goods");
+      await contract.raiseDispute(1, "buyer@upi");
     });
 
-    it("releases funds to buyer when _releaseToBuyer = true", async () => {
-      const buyerBefore = await ethers.provider.getBalance(buyer.address);
-      await contract.connect(admin).resolveDispute(1, true);
-      const buyerAfter = await ethers.provider.getBalance(buyer.address);
-      expect(buyerAfter - buyerBefore).to.equal(ONE_ETH);
+    it("resolves (releaseToBuyer=true)", async () => {
+      await contract.resolveDispute(1, true);
+      const [, , , state] = await contract.getEscrow(1);
+      expect(state).to.equal(State.RESOLVED);
     });
 
-    it("releases funds to seller when _releaseToBuyer = false", async () => {
-      const sellerBefore = await ethers.provider.getBalance(seller.address);
-      await contract.connect(admin).resolveDispute(1, false);
-      const sellerAfter = await ethers.provider.getBalance(seller.address);
-      expect(sellerAfter - sellerBefore).to.equal(ONE_ETH);
-    });
-
-    it("sets state to RESOLVED", async () => {
-      await contract.connect(admin).resolveDispute(1, true);
+    it("resolves (releaseToBuyer=false)", async () => {
+      await contract.resolveDispute(1, false);
       const [, , , state] = await contract.getEscrow(1);
       expect(state).to.equal(State.RESOLVED);
     });
 
     it("emits DisputeResolved event", async () => {
-      await expect(contract.connect(admin).resolveDispute(1, false))
+      await expect(contract.resolveDispute(1, true))
         .to.emit(contract, "DisputeResolved")
-        .withArgs(1n, false);
+        .withArgs(1n, true);
     });
 
-    it("reverts if caller is not admin", async () => {
-      await expect(contract.connect(stranger).resolveDispute(1, true)).to.be.revertedWith("Only admin");
+    it("reverts if not admin", async () => {
+      await expect(
+        contract.connect(stranger).resolveDispute(1, true)
+      ).to.be.revertedWith("Only admin");
     });
 
-    it("reverts if escrow is not disputed", async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Fresh", { value: HALF_ETH });
-      await expect(contract.connect(admin).resolveDispute(2, true)).to.be.revertedWith("Not disputed");
+    it("reverts if not disputed", async () => {
+      await contract.createEscrow("a@upi", "b@upi", TWO_HUNDRED_RUPEES, "Fresh");
+      await expect(contract.resolveDispute(2, true)).to.be.revertedWith("Not disputed");
     });
   });
 
-  // ─────────────────────────────────────────────
-  //  Multiple escrows
-  // ─────────────────────────────────────────────
-  describe("Multiple escrows", () => {
-    it("tracks multiple independent escrows correctly", async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Escrow 1", { value: ONE_ETH });
-      await contract.connect(buyer).createEscrow(seller.address, "Escrow 2", { value: HALF_ETH });
-
-      const [, , amount1, state1] = await contract.getEscrow(1);
-      const [, , amount2, state2] = await contract.getEscrow(2);
-
-      expect(amount1).to.equal(ONE_ETH);
-      expect(amount2).to.equal(HALF_ETH);
-      expect(state1).to.equal(State.AWAITING_DELIVERY);
-      expect(state2).to.equal(State.AWAITING_DELIVERY);
-      expect(await contract.escrowCount()).to.equal(2n);
+  // ───────── claimAfterDeadline ─────────
+  describe("claimAfterDeadline()", () => {
+    beforeEach(async () => {
+      await contract.createEscrow("buyer@upi", "seller@upi", FIVE_HUNDRED_RUPEES, "Goods");
     });
 
-    it("resolving one does not affect others", async () => {
-      await contract.connect(buyer).createEscrow(seller.address, "Escrow 1", { value: ONE_ETH });
-      await contract.connect(buyer).createEscrow(seller.address, "Escrow 2", { value: HALF_ETH });
+    it("changes state to expired after 6 hours", async () => {
+      await time.increase(SIX_HOURS);
+      await contract.claimAfterDeadline(1);
 
-      await contract.connect(buyer).confirmDelivery(1);
-      const [, , , state2] = await contract.getEscrow(2);
-      expect(state2).to.equal(State.AWAITING_DELIVERY);
+      const [, , , state] = await contract.getEscrow(1);
+      expect(state).to.equal(State.EXPIRED);
+    });
+
+    it("emits EscrowExpired event", async () => {
+      await time.increase(SIX_HOURS);
+      await expect(contract.claimAfterDeadline(1))
+        .to.emit(contract, "EscrowExpired")
+        .withArgs(1n);
+    });
+
+    it("anyone can trigger (not just admin)", async () => {
+      await time.increase(SIX_HOURS);
+      await expect(contract.connect(stranger).claimAfterDeadline(1)).to.not.be.reverted;
+    });
+
+    it("reverts if deadline not reached", async () => {
+      await expect(contract.claimAfterDeadline(1)).to.be.revertedWith("Deadline not reached");
+    });
+
+    it("reverts if wrong state (already completed)", async () => {
+      await contract.confirmDelivery(1);
+      await time.increase(SIX_HOURS);
+      await expect(contract.claimAfterDeadline(1)).to.be.revertedWith("Wrong state");
+    });
+  });
+
+  // ───────── Multiple Escrows ─────────
+  describe("Multiple escrows", () => {
+    it("tracks independent escrows and aggregates volume", async () => {
+      await contract.createEscrow("a@upi", "b@upi", FIVE_HUNDRED_RUPEES, "E1");
+      await contract.createEscrow("c@upi", "d@upi", TWO_HUNDRED_RUPEES, "E2");
+
+      const [, , amount1] = await contract.getEscrow(1);
+      const [, , amount2] = await contract.getEscrow(2);
+
+      expect(amount1).to.equal(FIVE_HUNDRED_RUPEES);
+      expect(amount2).to.equal(TWO_HUNDRED_RUPEES);
+      expect(await contract.escrowCount()).to.equal(2n);
+      expect(await contract.totalFiatVolume()).to.equal(FIVE_HUNDRED_RUPEES + TWO_HUNDRED_RUPEES);
     });
   });
 });

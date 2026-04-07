@@ -2,7 +2,7 @@
   "contractName": "SmartEscrow",
   "network": "baseSepolia",
   "chainId": 84532,
-  "contractAddress": "0x6E276D5b2F8fe4239BcA8BAe37A7549e83443f1e",
+  "contractAddress": "0x0EBd9885f382daE27936FeDe6399B1b647a04dDB",
   "rpcUrl": "https://sepolia.base.org",
   "abi": [
     {
@@ -31,6 +31,12 @@
           "internalType": "uint256",
           "name": "escrowId",
           "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "string",
+          "name": "raisedByUpi",
+          "type": "string"
         }
       ],
       "name": "DisputeRaised",
@@ -66,20 +72,20 @@
         },
         {
           "indexed": false,
-          "internalType": "address",
-          "name": "buyer",
-          "type": "address"
+          "internalType": "string",
+          "name": "buyerUpi",
+          "type": "string"
         },
         {
           "indexed": false,
-          "internalType": "address",
-          "name": "seller",
-          "type": "address"
+          "internalType": "string",
+          "name": "sellerUpi",
+          "type": "string"
         },
         {
           "indexed": false,
           "internalType": "uint256",
-          "name": "amount",
+          "name": "amountRupees",
           "type": "uint256"
         },
         {
@@ -87,10 +93,42 @@
           "internalType": "string",
           "name": "description",
           "type": "string"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "deadline",
+          "type": "uint256"
         }
       ],
       "name": "EscrowCreated",
       "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "escrowId",
+          "type": "uint256"
+        }
+      ],
+      "name": "EscrowExpired",
+      "type": "event"
+    },
+    {
+      "inputs": [],
+      "name": "CLAIM_WINDOW",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
     },
     {
       "inputs": [],
@@ -113,6 +151,19 @@
           "type": "uint256"
         }
       ],
+      "name": "claimAfterDeadline",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "_escrowId",
+          "type": "uint256"
+        }
+      ],
       "name": "confirmDelivery",
       "outputs": [],
       "stateMutability": "nonpayable",
@@ -121,9 +172,19 @@
     {
       "inputs": [
         {
-          "internalType": "address payable",
-          "name": "_seller",
-          "type": "address"
+          "internalType": "string",
+          "name": "_buyerUpi",
+          "type": "string"
+        },
+        {
+          "internalType": "string",
+          "name": "_sellerUpi",
+          "type": "string"
+        },
+        {
+          "internalType": "uint256",
+          "name": "_amountRupees",
+          "type": "uint256"
         },
         {
           "internalType": "string",
@@ -139,7 +200,7 @@
           "type": "uint256"
         }
       ],
-      "stateMutability": "payable",
+      "stateMutability": "nonpayable",
       "type": "function"
     },
     {
@@ -166,18 +227,18 @@
       "name": "escrows",
       "outputs": [
         {
-          "internalType": "address payable",
-          "name": "buyer",
-          "type": "address"
+          "internalType": "string",
+          "name": "buyerUpi",
+          "type": "string"
         },
         {
-          "internalType": "address payable",
-          "name": "seller",
-          "type": "address"
+          "internalType": "string",
+          "name": "sellerUpi",
+          "type": "string"
         },
         {
           "internalType": "uint256",
-          "name": "amount",
+          "name": "amountRupees",
           "type": "uint256"
         },
         {
@@ -189,6 +250,11 @@
           "internalType": "string",
           "name": "description",
           "type": "string"
+        },
+        {
+          "internalType": "uint256",
+          "name": "deadline",
+          "type": "uint256"
         }
       ],
       "stateMutability": "view",
@@ -205,18 +271,18 @@
       "name": "getEscrow",
       "outputs": [
         {
-          "internalType": "address",
-          "name": "buyer",
-          "type": "address"
+          "internalType": "string",
+          "name": "buyerUpi",
+          "type": "string"
         },
         {
-          "internalType": "address",
-          "name": "seller",
-          "type": "address"
+          "internalType": "string",
+          "name": "sellerUpi",
+          "type": "string"
         },
         {
           "internalType": "uint256",
-          "name": "amount",
+          "name": "amountRupees",
           "type": "uint256"
         },
         {
@@ -228,6 +294,11 @@
           "internalType": "string",
           "name": "description",
           "type": "string"
+        },
+        {
+          "internalType": "uint256",
+          "name": "deadline",
+          "type": "uint256"
         }
       ],
       "stateMutability": "view",
@@ -239,6 +310,11 @@
           "internalType": "uint256",
           "name": "_escrowId",
           "type": "uint256"
+        },
+        {
+          "internalType": "string",
+          "name": "_raisedByUpi",
+          "type": "string"
         }
       ],
       "name": "raiseDispute",
@@ -263,7 +339,20 @@
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "totalFiatVolume",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
     }
   ],
-  "exportedAt": "2026-04-07T09:20:52.453Z"
+  "exportedAt": "2026-04-07T18:53:09.524Z"
 }

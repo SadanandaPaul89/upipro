@@ -11,3 +11,4 @@ cache/
 # Deployment outputs (optional — keep or ignore based on preference)
 # deployments/
 # frontend-handoff/
+FOLLOW.md

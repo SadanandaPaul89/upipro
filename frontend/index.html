@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="EscrowPay — UPI-style smart escrow payments on Base Sepolia" />
+  <title>EscrowPay — Secure UPI Escrow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ─── Particles ─── -->
+  <div class="particles" id="particles"></div>
+
+  <!-- ─── Header ─── -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">₹</div>
+        <span class="logo-text">Escrow<span class="accent">Pay</span></span>
+      </div>
+      <div class="header-right">
+        <div class="live-badge">
+          <span class="live-dot"></span>
+          Base Sepolia
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ─── Hero ─── -->
+  <section class="hero">
+    <div class="hero-badge">🔒 Smart Contract Escrow</div>
+    <h1>Pay anyone.<br><span class="gradient-text">Stay protected.</span></h1>
+    <p class="hero-sub">UPI-style payments with blockchain escrow. No crypto wallet needed.<br>6-hour claim window. Dispute resolution built in.</p>
+    <div class="hero-stats">
+      <div class="stat">
+        <span class="stat-val" id="statCount">—</span>
+        <span class="stat-lbl">Escrows Created</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="statBalance">—</span>
+        <span class="stat-lbl">Total Volume (₹)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── Main ─── -->
+  <main class="main">
+    <!-- Tabs -->
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="send" onclick="switchTab('send')">
+        <span class="tab-icon">💸</span> Send Money
+      </button>
+      <button class="tab" data-tab="track" onclick="switchTab('track')">
+        <span class="tab-icon">🔍</span> Track
+      </button>
+      <button class="tab" data-tab="admin" onclick="switchTab('admin')">
+        <span class="tab-icon">⚖️</span> Admin
+      </button>
+    </nav>
+
+    <!-- ═══ SEND MONEY ═══ -->
+    <section class="panel active" id="panel-send">
+      <div class="card">
+        <div class="card-head">
+          <h2>Send Money with Escrow</h2>
+          <p>Funds are locked until delivery is confirmed or the 6-hour window expires.</p>
+        </div>
+        <form id="sendForm" onsubmit="handleSend(event)">
+          <div class="field">
+            <label>Your UPI ID</label>
+            <div class="input-wrap">
+              <span class="input-icon">👤</span>
+              <input type="text" id="buyerUpi" placeholder="yourname@paytm" required />
+            </div>
+          </div>
+          <div class="field">
+            <label>Seller UPI ID</label>
+            <div class="input-wrap">
+              <span class="input-icon">🏪</span>
+              <input type="text" id="sellerUpi" placeholder="seller@gpay" required />
+            </div>
+          </div>
+          <div class="field">
+            <label>Amount (₹)</label>
+            <div class="input-wrap">
+              <span class="input-icon">💰</span>
+              <input type="number" id="amount" min="1" placeholder="500" required />
+            </div>
+          </div>
+          <div class="field">
+            <label>Description</label>
+            <div class="input-wrap">
+              <span class="input-icon">📝</span>
+              <input type="text" id="desc" placeholder="Payment for..." required />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="sendBtn">
+            Send &amp; Lock Funds →
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ═══ TRACK ESCROW ═══ -->
+    <section class="panel" id="panel-track">
+      <div class="card">
+        <div class="card-head">
+          <h2>Track Escrow</h2>
+          <p>Enter your escrow ID to view status and take action.</p>
+        </div>
+        <div class="search-bar">
+          <div class="input-wrap">
+            <span class="input-icon">🔍</span>
+            <input type="number" id="trackId" placeholder="Escrow ID (e.g. 1)" min="1" />
+          </div>
+          <button class="btn btn-primary" onclick="handleTrack()">Search</button>
+        </div>
+
+        <!-- Results -->
+        <div class="escrow-card hidden" id="escrowCard">
+          <div class="escrow-header">
+            <div>
+              <span class="escrow-id">Escrow #<span id="resId"></span></span>
+              <span class="badge" id="resBadge"></span>
+            </div>
+            <div class="countdown" id="countdown"></div>
+          </div>
+
+          <div class="escrow-flow">
+            <div class="flow-node">
+              <div class="flow-label">Buyer</div>
+              <div class="flow-value" id="resBuyer"></div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node highlight">
+              <div class="flow-label">Locked</div>
+              <div class="flow-value" id="resAmount"></div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node">
+              <div class="flow-label">Seller</div>
+              <div class="flow-value" id="resSeller"></div>
+            </div>
+          </div>
+
+          <div class="escrow-desc">
+            <span class="desc-label">Description</span>
+            <span id="resDesc"></span>
+          </div>
+
+          <div class="escrow-actions" id="escrowActions"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ ADMIN ═══ -->
+    <section class="panel" id="panel-admin">
+      <div class="card">
+        <div class="card-head">
+          <h2>Admin — Resolve Disputes</h2>
+          <p>Review disputed escrows and release funds to the correct party.</p>
+        </div>
+        <div class="field">
+          <label>Disputed Escrow ID</label>
+          <div class="input-wrap">
+            <span class="input-icon">🆔</span>
+            <input type="number" id="adminId" placeholder="Escrow ID" min="1" />
+          </div>
+        </div>
+        <div class="admin-btns">
+          <button class="btn btn-success" onclick="handleResolve(true)">
+            ← Refund Buyer
+          </button>
+          <button class="btn btn-warning" onclick="handleResolve(false)">
+            Pay Seller →
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ─── Toast Container ─── -->
+  <div id="toasts"></div>
+
+  <!-- ─── Footer ─── -->
+  <footer class="footer">
+    <span>EscrowPay © 2026 — Hackathon Prototype</span>
+    <a href="https://sepolia.basescan.org/address/" id="footerLink" target="_blank">View on Basescan ↗</a>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
