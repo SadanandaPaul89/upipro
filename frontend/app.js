@@ -1,15 +1,27 @@
 /* ══════════════════════════════════════════════
-   EscrowPay V2 — Frontend Logic (API-based)
-   No MetaMask. All calls go to the Express backend.
+   EscrowPay V4 — TrustPay UI Logic
    ══════════════════════════════════════════════ */
 
 const API = window.location.origin + "/api";
 
 // ─── On Load ───
 document.addEventListener("DOMContentLoaded", () => {
-  createParticles();
   loadStats();
-  setInterval(loadStats, 30000); // refresh stats every 30s
+  loadRecentEscrows();
+  setInterval(() => {
+    loadStats();
+    loadRecentEscrows();
+  }, 30000);
+
+  // Dynamic Amount Update for Summary Card
+  const amountInput = document.getElementById("amount");
+  if (amountInput) {
+    amountInput.addEventListener("input", (e) => {
+      const val = parseFloat(e.target.value) || 0;
+      // In TrustPay design, "Platform fee" is fixed or calculated. We do 0% as requested.
+      document.getElementById("summaryTotal").textContent = "₹" + val.toFixed(2);
+    });
+  }
 });
 
 // ══════════════════════════════════════════════
@@ -19,17 +31,47 @@ async function loadStats() {
   try {
     const res = await fetch(`${API}/stats`);
     const data = await res.json();
-    document.getElementById("statCount").textContent = data.escrowCount || "0";
-    document.getElementById("statBalance").textContent = "₹ " + (data.totalVolume || "0");
-
-    // Set basescan link
-    const link = document.getElementById("footerLink");
-    if (data.contractAddress) {
-      link.href = `https://sepolia.basescan.org/address/${data.contractAddress}`;
+    const countEl = document.getElementById("statCount");
+    const balEl = document.getElementById("statBalance");
+    
+    if(countEl) countEl.textContent = data.escrowCount || "0";
+    if(balEl) balEl.textContent = "₹ " + (data.totalVolume || "0");
+    
+    const baseLink = document.getElementById("basescanLink");
+    if(baseLink && data.contractAddress) {
+      baseLink.href = `https://sepolia.basescan.org/address/${data.contractAddress}`;
     }
-  } catch {
-    document.getElementById("statCount").textContent = "—";
-    document.getElementById("statBalance").textContent = "—";
+  } catch (err) {
+    console.warn("Could not load stats", err);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  Recent Escrows
+// ══════════════════════════════════════════════
+async function loadRecentEscrows() {
+  try {
+    const res = await fetch(`${API}/escrows`);
+    if (!res.ok) return;
+    const data = await res.json();
+    
+    const tbody = document.getElementById("recentTxBody");
+    if (!tbody) return;
+    
+    if (data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No transactions yet</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.map(tx => `
+      <tr onclick="document.getElementById('trackId').value = ${tx.id}; handleTrack(); window.scrollTo({top:0, behavior:'smooth'})">
+        <td>#${tx.id}</td>
+        <td>₹${tx.amount}</td>
+        <td><span class="badge ${tx.stateLabel}">${tx.stateLabel}</span></td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.warn("Could not load recent escrows", err);
   }
 }
 
@@ -61,9 +103,19 @@ async function handleSend(e) {
 
     if (!res.ok) throw new Error(result.error);
 
-    toast(`✅ Escrow #${result.escrowId} created! Funds locked for 6 hours.`, "success");
+    const txLink = `<a href="https://sepolia.basescan.org/tx/${result.txHash}" target="_blank" style="color:white; text-decoration:underline; font-weight:700;">View Tx ↗</a>`;
+    toast(`✅ Escrow #${result.escrowId} created! ${txLink}`, "success", 5000);
     document.getElementById("sendForm").reset();
+    document.getElementById("summaryTotal").textContent = "₹0.00";
     loadStats();
+    
+    // Automatically jump to track tab
+    setTimeout(() => {
+      document.getElementById("trackId").value = result.escrowId;
+      switchTab("track");
+      handleTrack();
+    }, 1500);
+
   } catch (err) {
     toast(`❌ ${err.message}`, "error");
   } finally {
@@ -85,7 +137,7 @@ async function handleTrack() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
 
-    // Populate card
+    // Populate Results
     document.getElementById("resId").textContent = data.id;
     document.getElementById("resBuyer").textContent = data.buyerUpi;
     document.getElementById("resSeller").textContent = data.sellerUpi;
@@ -93,10 +145,10 @@ async function handleTrack() {
     document.getElementById("resDesc").textContent = data.description;
 
     // Badge
-    const badgeClasses = ["badge-awaiting", "badge-complete", "badge-disputed", "badge-resolved", "badge-expired"];
+    const stateLabels = ["AWAITING", "COMPLETE", "DISPUTED", "RESOLVED", "EXPIRED"];
     const badge = document.getElementById("resBadge");
-    badge.className = "badge " + badgeClasses[data.state];
-    badge.textContent = data.stateLabel;
+    badge.className = "badge " + stateLabels[data.state];
+    badge.textContent = stateLabels[data.state];
 
     // Countdown
     if (countdownInterval) clearInterval(countdownInterval);
@@ -106,26 +158,25 @@ async function handleTrack() {
       updateCountdown(countdownEl, data.deadline);
       countdownInterval = setInterval(() => updateCountdown(countdownEl, data.deadline), 1000);
     } else {
-      countdownEl.textContent = "";
-      countdownEl.className = "countdown";
+      countdownEl.textContent = "Ended";
     }
 
-    // Action buttons
+    // Actions
     const actionsEl = document.getElementById("escrowActions");
     actionsEl.innerHTML = "";
 
     if (data.state === 0) {
       actionsEl.innerHTML = `
-        <button class="btn btn-success" onclick="handleConfirm(${data.id})">✅ Confirm Delivery</button>
-        <button class="btn btn-warning" onclick="handleDispute(${data.id})">⚠️ Raise Dispute</button>
+        <button class="btn-primary" onclick="handleConfirm(${data.id})">Confirm Delivery</button>
+        <button class="btn-outline-red" onclick="handleDispute(${data.id})">Raise Dispute</button>
       `;
       if (data.isExpired) {
         actionsEl.innerHTML += `
-          <button class="btn btn-primary" onclick="handleClaim(${data.id})" style="margin-top:8px;">⏰ Claim (Expired)</button>
+          <button class="btn-primary" onclick="handleClaim(${data.id})" style="background:var(--text-dark)">Claim Expired</button>
         `;
       }
     } else if (data.state === 2) {
-      actionsEl.innerHTML = `<p style="color:var(--text3);font-size:0.82rem;">⚖️ This escrow is disputed. An admin will resolve it.</p>`;
+      actionsEl.innerHTML = `<span style="font-size:0.85rem; color:var(--danger); font-weight:600;">Dispute Raised. Awaiting Admin Resolution.</span>`;
     }
 
     document.getElementById("escrowCard").classList.remove("hidden");
@@ -138,20 +189,20 @@ async function handleTrack() {
 function updateCountdown(el, deadlineMs) {
   const remaining = deadlineMs - Date.now();
   if (remaining <= 0) {
-    el.textContent = "⏰ EXPIRED";
-    el.className = "countdown urgent";
+    el.textContent = "EXPIRED";
+    el.style.color = "var(--danger)";
     if (countdownInterval) clearInterval(countdownInterval);
     return;
   }
   const h = Math.floor(remaining / 3600000);
   const m = Math.floor((remaining % 3600000) / 60000);
   const s = Math.floor((remaining % 60000) / 1000);
-  el.textContent = `⏱ ${h}h ${m}m ${s}s`;
-  el.className = remaining < 1800000 ? "countdown urgent" : "countdown";
+  el.textContent = `${h}h ${m}m ${s}s`;
+  el.style.color = "var(--text-dark)";
 }
 
 // ══════════════════════════════════════════════
-//  Actions
+//  Contract State Exections
 // ══════════════════════════════════════════════
 async function handleConfirm(id) {
   try {
@@ -160,7 +211,7 @@ async function handleConfirm(id) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     toast(`✅ ${data.message}`, "success");
-    handleTrack(); // refresh
+    handleTrack();
     loadStats();
   } catch (err) {
     toast(`❌ ${err.message}`, "error");
@@ -191,7 +242,7 @@ async function handleClaim(id) {
     const res = await fetch(`${API}/escrow/${id}/claim`, { method: "POST" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    toast(`⏰ ${data.message}`, "success");
+    toast(`✅ ${data.message}`, "success");
     handleTrack();
     loadStats();
   } catch (err) {
@@ -213,7 +264,7 @@ async function handleResolve(releaseToBuyer) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    toast(`⚖️ ${data.message}`, "success");
+    toast(`✅ ${data.message}`, "success");
     loadStats();
   } catch (err) {
     toast(`❌ ${err.message}`, "error");
@@ -223,49 +274,84 @@ async function handleResolve(releaseToBuyer) {
 // ══════════════════════════════════════════════
 //  UI Helpers
 // ══════════════════════════════════════════════
-function switchTab(name) {
-  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-  document.querySelector(`[data-tab="${name}"]`).classList.add("active");
-  document.getElementById(`panel-${name}`).classList.add("active");
+let isAdminAuthed = false;
+
+async function switchTab(name) {
+  if (name === 'admin' && !isAdminAuthed) {
+    const success = await verifyAdmin();
+    if (!success) {
+      toast("Unauthorized: You are not the admin.", "error");
+      return; 
+    }
+    isAdminAuthed = true;
+  }
+
+  // Update nav buttons
+  document.querySelectorAll(".nav-btn").forEach(t => t.classList.remove("active"));
+  document.querySelector(`.nav-btn[data-tab="${name}"]`).classList.add("active");
+  
+  // Update views
+  document.querySelectorAll(".tab-content").forEach(p => p.classList.remove("active"));
+  document.getElementById(`tab-${name}`).classList.add("active");
+}
+
+async function verifyAdmin() {
+  if (typeof window.ethereum === 'undefined') {
+    toast("No Web3 wallet found. Please install MetaMask.", "error");
+    return false;
+  }
+  
+  try {
+    toast("Please sign the MetaMask pop-up...", "info", 5000);
+    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    if (!accounts || accounts.length === 0) return false;
+    
+    const userAddress = accounts[0].toLowerCase();
+    
+    // Fetch real relay address from our backend
+    const res = await fetch(`${API}/stats`);
+    if (!res.ok) throw new Error("Failed to fetch backend settings");
+    const data = await res.json();
+    const adminAddress = (data.relayAddress || "").toLowerCase();
+    
+    if (userAddress === adminAddress) {
+      toast(`✅ Verified as Admin: ${userAddress.substring(0,6)}...`, "success");
+      return true;
+    } else {
+      return false;
+    }
+  } catch (err) {
+    console.error(err);
+    toast("Authorization failed or user rejected.", "error");
+    return false;
+  }
 }
 
 function setLoading(btn, loading) {
   if (loading) {
     btn._orig = btn.innerHTML;
-    btn.innerHTML = '<span class="spinner"></span> Processing...';
+    btn.innerHTML = 'Processing...';
     btn.disabled = true;
+    btn.style.opacity = 0.7;
   } else {
     btn.innerHTML = btn._orig;
     btn.disabled = false;
+    btn.style.opacity = 1;
   }
 }
 
-function toast(msg, type = "info") {
+function toast(msg, type = "", timeout = 4000) {
   const c = document.getElementById("toasts");
   const t = document.createElement("div");
   t.className = `toast ${type}`;
-  t.textContent = msg;
+  t.innerHTML = msg; // allow HTML for links
+  
+  if(type === 'error') t.style.backgroundColor = 'var(--danger)';
+  if(type === 'success') t.style.backgroundColor = 'var(--success)';
+  
   c.appendChild(t);
   setTimeout(() => {
-    t.classList.add("out");
+    t.style.opacity = 0;
     setTimeout(() => t.remove(), 300);
-  }, 4500);
-}
-
-function createParticles() {
-  const c = document.getElementById("particles");
-  const colors = ["rgba(108,92,231,0.25)", "rgba(0,206,201,0.2)", "rgba(162,155,254,0.15)"];
-  for (let i = 0; i < 25; i++) {
-    const p = document.createElement("div");
-    p.className = "particle";
-    const s = Math.random() * 3.5 + 1.5;
-    p.style.width = s + "px";
-    p.style.height = s + "px";
-    p.style.left = Math.random() * 100 + "%";
-    p.style.background = colors[Math.floor(Math.random() * colors.length)];
-    p.style.animationDuration = (Math.random() * 18 + 12) + "s";
-    p.style.animationDelay = (Math.random() * 12) + "s";
-    c.appendChild(p);
-  }
+  }, timeout);
 }

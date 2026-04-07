@@ -155,6 +155,32 @@ app.get("/api/escrow/:id", async (req, res) => {
   }
 });
 
+// ─── Get Recent Escrows ───
+app.get("/api/escrows", async (req, res) => {
+  try {
+    const count = await contract.escrowCount();
+    const limit = Math.min(Number(count), 20); // Last 20 escrows
+    const escrows = [];
+
+    const stateLabels = ["AWAITING", "COMPLETE", "DISPUTED", "RESOLVED", "EXPIRED"];
+
+    for (let i = Number(count); i > Number(count) - limit; i--) {
+      const [buyerUpi, sellerUpi, amountRupees, state, description, deadline] = await contract.getEscrow(i);
+      escrows.push({
+        id: i,
+        buyerUpi,
+        sellerUpi,
+        amount: amountRupees.toString(),
+        stateLabel: stateLabels[Number(state)],
+      });
+    }
+
+    res.json(escrows);
+  } catch (err) {
+    res.status(500).json({ error: cleanError(err) });
+  }
+});
+
 // ─── Confirm Delivery ───
 app.post("/api/escrow/:id/confirm", async (req, res) => {
   try {
