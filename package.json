@@ -1,0 +1,20 @@
+{
+  "name": "escrowpay-contracts",
+  "version": "1.0.0",
+  "description": "SmartEscrow contract backend for EscrowPay — Base Sepolia",
+  "scripts": {
+    "compile": "npx hardhat compile",
+    "test": "npx hardhat test",
+    "deploy:local": "npx hardhat run scripts/deploy.js --network hardhat",
+    "deploy:baseSepolia": "npx hardhat run scripts/deploy.js --network baseSepolia",
+    "verify": "npx hardhat verify --network baseSepolia",
+    "export-abi": "node scripts/exportAbi.js"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.22.4"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  }
+}

@@ -1,0 +1,13 @@
+# Dependency directories
+node_modules/
+
+# Hardhat build outputs
+artifacts/
+cache/
+
+# Environment — NEVER commit this
+.env
+
+# Deployment outputs (optional — keep or ignore based on preference)
+# deployments/
+# frontend-handoff/
