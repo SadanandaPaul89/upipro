@@ -3,11 +3,21 @@ const fs = require("fs");
 const path = require("path");
 
 async function main() {
-  const [deployer] = await hre.ethers.getSigners();
+  const signers = await hre.ethers.getSigners();
 
   console.log("===========================================");
   console.log("  EscrowPay — SmartEscrow Deployer");
   console.log("===========================================");
+
+  if (!signers || signers.length === 0) {
+    console.error("\n❌  No wallet found! Make sure you:");
+    console.error("    1. Created a .env file (copy from .env.example)");
+    console.error("    2. Set PRIVATE_KEY=<your_key_without_0x_prefix>");
+    console.error("    3. The key is a valid 64-character hex string");
+    process.exit(1);
+  }
+
+  const deployer = signers[0];
   console.log(`Deploying from: ${deployer.address}`);
 
   const balance = await hre.ethers.provider.getBalance(deployer.address);
