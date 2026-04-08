@@ -214,12 +214,12 @@ p { color: #666; margin-bottom: 16px; line-height: 1.6; }
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>EscrowPay – Secure UPI-style Payments</title>
+  <title>TrustPay – Secure UPI-style Payments</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <nav>
-    <span class="logo">🔒 EscrowPay</span>
+    <span class="logo">🔒 TrustPay</span>
     <a href="index.html">Home</a>
     <a href="create.html">New Payment</a>
     <a href="status.html">Order Status</a>
@@ -264,12 +264,12 @@ p { color: #666; margin-bottom: 16px; line-height: 1.6; }
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Create Payment – EscrowPay</title>
+  <title>Create Payment – TrustPay</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <nav>
-    <span class="logo">🔒 EscrowPay</span>
+    <span class="logo">🔒 TrustPay</span>
     <a href="index.html">Home</a>
     <a href="create.html">New Payment</a>
     <a href="status.html">Order Status</a>
@@ -278,7 +278,7 @@ p { color: #666; margin-bottom: 16px; line-height: 1.6; }
 
   <div class="container">
     <div class="card">
-      <h1>Create Escrow Payment</h1>
+      <h1>Create Secure Payment Holding</h1>
       <p>Fill in details. Funds will be locked until delivery is confirmed.</p>
 
       <label>What are you buying?</label>
@@ -300,7 +300,7 @@ p { color: #666; margin-bottom: 16px; line-height: 1.6; }
         <h2>Scan to Pay (UPI-style)</h2>
         <div class="qr-box">
           <div class="qr-img">[ QR CODE ]<br>Simulated UPI</div>
-          <p style="font-size:14px; color:#666;">UPI ID: EscrowPay@blockchain</p>
+          <p style="font-size:14px; color:#666;">UPI ID: TrustPay@blockchain</p>
           <p style="font-size:20px; font-weight:700; color:#00d4aa;" id="qrAmount">₹ --</p>
           <p style="font-size:12px; color:#999;">This is a simulated UPI layer. Payment is secured by blockchain escrow.</p>
           <button class="btn btn-primary" onclick="createEscrow()" style="margin-top:16px; width:100%;">
@@ -327,12 +327,12 @@ p { color: #666; margin-bottom: 16px; line-height: 1.6; }
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Order Status – EscrowPay</title>
+  <title>Order Status – TrustPay</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <nav>
-    <span class="logo">🔒 EscrowPay</span>
+    <span class="logo">🔒 TrustPay</span>
     <a href="index.html">Home</a>
     <a href="create.html">New Payment</a>
     <a href="status.html">Order Status</a>
@@ -379,12 +379,12 @@ p { color: #666; margin-bottom: 16px; line-height: 1.6; }
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Admin Panel – EscrowPay</title>
+  <title>Admin Panel – TrustPay</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <nav>
-    <span class="logo">🔒 EscrowPay</span>
+    <span class="logo">🔒 TrustPay</span>
     <a href="index.html">Home</a>
     <a href="create.html">New Payment</a>
     <a href="status.html">Order Status</a>
@@ -600,7 +600,7 @@ if (document.getElementById("amount")) {
 > "Imagine you're buying an iPhone from an Instagram seller. You've probably heard of people sending money and never receiving the product. Our app solves this completely."
 
 **Click 1 — Show the Landing page**
-> "This is EscrowPay. It looks and feels like UPI — but underneath, it's powered by blockchain. The funds never go to the seller until you confirm you actually received your item."
+> "This is TrustPay. It looks and feels like UPI — but underneath, it's powered by blockchain. The funds never go to the seller until you confirm you actually received your item."
 
 **Click 2 — Go to Create Payment**
 > "Let me show you a real transaction. I'm the buyer. I enter what I'm buying: 'iPhone 14 Pro'. I enter the seller's wallet address. I enter the amount."
