@@ -340,7 +340,140 @@ function setLoading(btn, loading) {
   }
 }
 
+// ══════════════════════════════════════════════
+//  QR Scanner — UPI Auto-fill
+// ══════════════════════════════════════════════
+let qrScanner = null;
+let qrScannerRunning = false;
+
+function openQrScanner() {
+  const modal = document.getElementById("qrScannerModal");
+  const statusEl = document.getElementById("qrStatus");
+
+  modal.classList.remove("hidden");
+  statusEl.className = "qr-status";
+  statusEl.textContent = "Starting camera…";
+
+  // Delay slightly so the modal CSS transition finishes before mounting video
+  setTimeout(() => {
+    qrScanner = new Html5Qrcode("qr-reader");
+
+    Html5Qrcode.getCameras()
+      .then((devices) => {
+        if (!devices || devices.length === 0) {
+          setQrStatus("No camera found on this device.", "error-msg");
+          return;
+        }
+
+        // Prefer rear camera on mobile
+        const cam = devices.find(d =>
+          /back|rear|environment/i.test(d.label)
+        ) || devices[devices.length - 1];
+
+        statusEl.textContent = "Camera ready — scan a UPI QR code";
+
+        return qrScanner.start(
+          cam.id,
+          { fps: 12, qrbox: { width: 240, height: 240 }, aspectRatio: 1.0 },
+          (decodedText) => onQrSuccess(decodedText),
+          () => {} // ignore per-frame errors
+        );
+      })
+      .then(() => {
+        qrScannerRunning = true;
+        setQrStatus("Scanning… point at a UPI QR code.");
+      })
+      .catch((err) => {
+        console.error("QR Scanner error:", err);
+        const msg = err && err.message
+          ? err.message
+          : "Camera access denied. Allow camera permission and retry.";
+        setQrStatus(msg, "error-msg");
+      });
+  }, 120);
+}
+
+function onQrSuccess(decodedText) {
+  const upiId = extractUpiId(decodedText);
+
+  if (!upiId) {
+    setQrStatus("⚠️ Not a UPI QR code. Try again.", "error-msg");
+    return;
+  }
+
+  // Fill the field
+  const field = document.getElementById("sellerUpi");
+  field.value = upiId;
+  field.focus();
+
+  setQrStatus(`✅ Detected: ${upiId}`, "success");
+  toast(`✅ Seller UPI filled: ${upiId}`, "success");
+
+  // Brief pause so the user sees the result, then close
+  setTimeout(() => closeQrScanner(), 1200);
+}
+
+/**
+ * Extracts UPI payee address (pa) from various QR formats:
+ *  - upi://pay?pa=someone@bank&pn=Name&...
+ *  - https://upi-uri.example/...?pa=...
+ *  - Plain UPI ID strings like  someone@okicici
+ */
+function extractUpiId(raw) {
+  if (!raw) return null;
+  raw = raw.trim();
+
+  // Try as URL (upi:// or https://)
+  try {
+    const url = new URL(raw);
+    const pa = url.searchParams.get("pa");
+    if (pa && pa.includes("@")) return pa.toLowerCase();
+  } catch (_) { /* not a URL */ }
+
+  // Fallback: plain UPI ID pattern (something@handle)
+  const match = raw.match(/[a-zA-Z0-9._+-]+@[a-zA-Z0-9]+/);
+  if (match) return match[0].toLowerCase();
+
+  return null;
+}
+
+function closeQrScanner() {
+  const modal = document.getElementById("qrScannerModal");
+
+  if (qrScanner && qrScannerRunning) {
+    qrScanner.stop()
+      .catch(() => {}) // ignore stop errors
+      .finally(() => {
+        qrScanner = null;
+        qrScannerRunning = false;
+      });
+  } else {
+    qrScanner = null;
+    qrScannerRunning = false;
+  }
+
+  modal.classList.add("hidden");
+
+  // Reset the reader div so next open is clean
+  const readerEl = document.getElementById("qr-reader");
+  if (readerEl) readerEl.innerHTML = "";
+}
+
+function setQrStatus(msg, cls = "") {
+  const el = document.getElementById("qrStatus");
+  if (!el) return;
+  el.className = "qr-status " + cls;
+  el.textContent = msg;
+}
+
+// Close modal on Escape key
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeQrScanner();
+});
+
+// ══════════════════════════════════════════════
 function toast(msg, type = "", timeout = 4000) {
+
   const c = document.getElementById("toasts");
   const t = document.createElement("div");
   t.className = `toast ${type}`;

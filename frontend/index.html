@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <!-- html5-qrcode for UPI QR scanning -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
   
@@ -58,7 +60,13 @@
                 </div>
                 <div class="field">
                   <label>SELLER UPI ID</label>
-                  <input type="text" id="sellerUpi" placeholder="merchant@upi" required />
+                  <div class="input-with-scan">
+                    <input type="text" id="sellerUpi" placeholder="merchant@upi" required />
+                    <button type="button" class="btn-scan-qr" id="openScannerBtn" onclick="openQrScanner()" title="Scan merchant QR code">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h2v2h-2zm4 0h3v3h-3zm-4 4h3v3h-3zm4 3h3"/></svg>
+                      Scan QR
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -236,6 +244,33 @@
     </div>
 
   </main>
+
+  <!-- ─── QR Scanner Modal ─── -->
+  <div id="qrScannerModal" class="qr-modal hidden">
+    <div class="qr-modal-backdrop" onclick="closeQrScanner()"></div>
+    <div class="qr-modal-box">
+      <div class="qr-modal-header">
+        <div class="qr-modal-title">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h2v2h-2zm4 0h3v3h-3zm-4 4h3v3h-3zm4 3h3"/></svg>
+          Scan Merchant QR Code
+        </div>
+        <button class="qr-modal-close" onclick="closeQrScanner()" title="Close">&times;</button>
+      </div>
+      <p class="qr-modal-hint">Point the camera at the merchant's UPI QR code. The UPI ID will be filled automatically.</p>
+      <div class="qr-viewfinder-wrap">
+        <div id="qr-reader"></div>
+        <div class="qr-corner tl"></div>
+        <div class="qr-corner tr"></div>
+        <div class="qr-corner bl"></div>
+        <div class="qr-corner br"></div>
+        <div class="qr-scan-line"></div>
+      </div>
+      <div class="qr-status" id="qrStatus">Initializing camera…</div>
+      <div class="qr-modal-footer">
+        <button class="btn-outline-red" onclick="closeQrScanner()">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ─── Toasts ─── -->
   <div id="toasts"></div>
