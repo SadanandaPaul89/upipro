@@ -1,89 +1,119 @@
-# EscrowPay — Smart Contract Backend
+# EscrowPay 🔒
 
-> **Hackathon project.** UPI-style escrow payment system deployed on **Base Sepolia** testnet.
-> This repo contains the Solidity contract, deploy scripts, tests, and a frontend handoff file.
+> A trustless, UPI-style escrow payment system deployed on **Base Sepolia** testnet.
+> Money gets locked on-chain and released only when the buyer confirms delivery — no bank, no middleman.
+
+[![Solidity](https://img.shields.io/badge/Solidity-0.8.0-363636?logo=solidity)](https://soliditylang.org)
+[![Network](https://img.shields.io/badge/Network-Base%20Sepolia-0052FF)](https://sepolia.basescan.org)
+[![Tests](https://img.shields.io/badge/Tests-18%20passing-brightgreen)](./test/SmartEscrow.test.js)
+[![License](https://img.shields.io/badge/License-MIT-blue)](./LICENSE)
 
 ---
 
-## 📁 Project Structure
+## What is EscrowPay?
+
+EscrowPay is a smart contract that acts as a digital safety deposit box for payments. When a buyer sends ETH:
+
+1. The funds are **locked** in the contract — nobody can touch them
+2. The seller **delivers** the goods or service
+3. The buyer **confirms delivery** → seller gets paid automatically
+4. If something goes wrong, the buyer **raises a dispute** → an admin steps in to resolve it
+
+No trust required. The code enforces the rules.
+
+---
+
+## How It Works
+
+```
+Buyer sends ETH          Buyer confirms            Seller receives ETH
+      │                       │                           │
+      ▼                       ▼                           ▼
+ [AWAITING] ──────────► [COMPLETE] ──────────────────────►
+      │
+      │  Buyer raises dispute
+      ▼
+ [DISPUTED] ──── Admin resolves ────► [RESOLVED]
+                                      ├── Refund to buyer
+                                      └── Release to seller
+```
+
+---
+
+## Project Structure
 
 ```
 upipro/
 ├── contracts/
-│   └── SmartEscrow.sol        ← The escrow contract
+│   └── SmartEscrow.sol            ← The escrow contract
 ├── scripts/
-│   ├── deploy.js              ← Deployment script
-│   └── exportAbi.js           ← Standalone ABI export utility
+│   ├── deploy.js                  ← Deployment script
+│   └── exportAbi.js               ← Standalone ABI export utility
 ├── test/
-│   └── SmartEscrow.test.js    ← Full test suite (Hardhat + Chai)
+│   └── SmartEscrow.test.js        ← Full test suite (Hardhat + Chai)
 ├── deployments/
-│   └── baseSepolia.json       ← Auto-generated after deploy
+│   └── baseSepolia.json           ← Auto-generated after deploy
 ├── frontend-handoff/
-│   └── SmartEscrow.json       ← CONTRACT ADDRESS + ABI for the frontend team
+│   └── SmartEscrow.json           ← Contract address + ABI for the frontend
 ├── hardhat.config.js
 ├── package.json
-├── .env.example               ← Copy to .env and fill in
+├── .env.example                   ← Copy to .env and fill in
 └── .gitignore
 ```
 
 ---
 
-## ⚙️ Setup
+## Quick Start
+
+### Prerequisites
+- Node.js v16+
+- A wallet with Base Sepolia ETH ([get some free here](#get-testnet-eth))
 
 ### 1. Install dependencies
+
 ```bash
 npm install
 ```
 
 ### 2. Configure environment
+
 ```bash
-# Copy the template
 cp .env.example .env
 ```
 
-Edit `.env`:
+Open `.env` and fill in:
+
 ```env
-PRIVATE_KEY=<your_wallet_private_key_without_0x>
+PRIVATE_KEY=your_wallet_private_key_without_0x
 BASE_SEPOLIA_RPC_URL=https://sepolia.base.org
-BASESCAN_API_KEY=<optional_for_verification>
+BASESCAN_API_KEY=optional_for_contract_verification
 ```
 
-> ⚠️ **NEVER commit your `.env` file.** It's already in `.gitignore`.
+> ⚠️ **Never commit your `.env` file.** It contains your private key. It's already in `.gitignore` — don't override that.
 
 ### 3. Get testnet ETH
-You need Base Sepolia ETH to deploy. Use either faucet:
-- **Coinbase Faucet**: https://www.coinbase.com/faucets/base-ethereum-goerli-faucet
-- **Alchemy Faucet**: https://www.alchemy.com/faucets/base-sepolia
 
----
+You need Base Sepolia ETH to deploy. It's free:
 
-## 🧪 Running Tests (Local — no wallet needed)
+- [Coinbase Faucet](https://www.coinbase.com/faucets/base-ethereum-goerli-faucet)
+- [Alchemy Faucet](https://www.alchemy.com/faucets/base-sepolia)
+
+### 4. Run tests (no wallet needed)
 
 ```bash
 npm test
 ```
 
-This runs against a local Hardhat in-memory network. All 18 test cases should pass.
+Runs all 18 test cases against a local Hardhat in-memory network. No real ETH used.
 
-**Test coverage:**
-| Suite | Tests |
-|---|---|
-| Deployment | admin set, escrowCount = 0 |
-| `createEscrow()` | creates, stores data, holds ETH, emits event, reverts on 0 ETH |
-| `confirmDelivery()` | pays seller, sets COMPLETE, emits event, reverts if not buyer / wrong state |
-| `raiseDispute()` | sets DISPUTED, emits event, reverts if not buyer / wrong state |
-| `resolveDispute()` | pays buyer or seller, sets RESOLVED, emits event, reverts if not admin / not disputed |
-| Multiple escrows | independent tracking, resolving one doesn't affect others |
-
----
-
-## 🚀 Deploying to Base Sepolia
+### 5. Deploy to Base Sepolia
 
 ```bash
 npm run deploy:baseSepolia
 ```
 
 Expected output:
+
 ```
 ===========================================
   EscrowPay — SmartEscrow Deployer
@@ -105,22 +135,67 @@ Deployer balance: 0.05 ETH
 📦  Frontend handoff file written to: frontend-handoff/SmartEscrow.json
 ```
 
----
+### 6. Verify on Basescan (optional)
 
-## ✅ Verifying on Basescan (optional but recommended)
+Makes your contract source code publicly readable — great for transparency and hackathon judges.
 
 ```bash
 npx hardhat verify --network baseSepolia <CONTRACT_ADDRESS>
 ```
 
-This makes the source code publicly readable on Basescan — great for hackathon judges.
+---
+
+## Test Coverage
+
+| Suite | What's tested |
+|---|---|
+| Deployment | Admin address set correctly, `escrowCount` starts at 0 |
+| `createEscrow()` | Creates escrow, stores data, holds ETH, emits event, reverts on 0 ETH |
+| `confirmDelivery()` | Pays seller, sets state to COMPLETE, emits event, reverts if not buyer or wrong state |
+| `raiseDispute()` | Sets state to DISPUTED, emits event, reverts if not buyer or wrong state |
+| `resolveDispute()` | Pays buyer or seller, sets RESOLVED, emits event, reverts if not admin or not disputed |
+| Multiple escrows | Independent tracking — resolving one doesn't affect others |
 
 ---
 
-## 📦 Frontend Handoff
+## Smart Contract Reference
 
-After deployment, the file `frontend-handoff/SmartEscrow.json` contains everything
-the frontend team needs:
+**Network:** Base Sepolia (chainId: `84532`)
+**Solidity:** `^0.8.0`
+
+### Escrow States
+
+| Value | State | Meaning |
+|---|---|---|
+| `0` | `AWAITING_DELIVERY` | Funds locked, waiting for buyer action |
+| `1` | `COMPLETE` | Buyer confirmed, seller has been paid |
+| `2` | `DISPUTED` | Buyer flagged an issue, awaiting admin |
+| `3` | `RESOLVED` | Admin settled the dispute |
+
+### Functions
+
+| Function | Who can call | Description |
+|---|---|---|
+| `createEscrow(seller, description)` | Buyer (payable) | Locks ETH in a new escrow |
+| `confirmDelivery(escrowId)` | Buyer | Releases ETH to the seller |
+| `raiseDispute(escrowId)` | Buyer | Flags the escrow as disputed |
+| `resolveDispute(escrowId, releaseToBuyer)` | Admin only | Settles a dispute — pass `true` to refund buyer, `false` to pay seller |
+| `getEscrow(escrowId)` | Anyone | Reads escrow details (buyer, seller, amount, state, description) |
+
+### Events
+
+| Event | Emitted when |
+|---|---|
+| `EscrowCreated(id, buyer, seller, amount, description)` | A new escrow is created |
+| `DeliveryConfirmed(id)` | Buyer confirms delivery |
+| `DisputeRaised(id)` | Buyer raises a dispute |
+| `DisputeResolved(id, releasedToBuyer)` | Admin resolves a dispute |
+
+---
+
+## Frontend Integration
+
+After deployment, `frontend-handoff/SmartEscrow.json` contains everything the frontend needs:
 
 ```json
 {
@@ -134,7 +209,8 @@ the frontend team needs:
 }
 ```
 
-**Frontend usage with ethers.js:**
+### Usage with ethers.js
+
 ```js
 import { ethers } from "ethers";
 import handoff from "./frontend-handoff/SmartEscrow.json";
@@ -149,56 +225,41 @@ const tx = await contract.createEscrow(sellerAddress, "Payment for item", {
 });
 await tx.wait();
 
-// Confirm delivery (buyer)
+// Confirm delivery → pays the seller
 await contract.confirmDelivery(escrowId);
 
-// Raise dispute (buyer)
+// Raise a dispute
 await contract.raiseDispute(escrowId);
 
 // Resolve dispute (admin only)
-await contract.resolveDispute(escrowId, true); // true = refund buyer
+// true = refund buyer | false = pay seller
+await contract.resolveDispute(escrowId, true);
 
-// Read escrow state
+// Read escrow details
 const [buyer, seller, amount, state, description] = await contract.getEscrow(escrowId);
-// state: 0=AWAITING, 1=COMPLETE, 2=DISPUTED, 3=RESOLVED
+// state: 0=AWAITING | 1=COMPLETE | 2=DISPUTED | 3=RESOLVED
 ```
 
 ---
 
-## 📜 Contract: SmartEscrow
+## Roles
 
-**Network:** Base Sepolia (chainId: 84532)  
-**Solidity:** `^0.8.0`
-
-### State Enum
-| Value | Meaning |
-|---|---|
-| `0` | AWAITING_DELIVERY |
-| `1` | COMPLETE |
-| `2` | DISPUTED |
-| `3` | RESOLVED |
-
-### Functions
-| Function | Who | Description |
+| Role | Who | Permissions |
 |---|---|---|
-| `createEscrow(seller, description)` | Buyer (payable) | Creates escrow, locks ETH |
-| `confirmDelivery(escrowId)` | Buyer | Releases payment to seller |
-| `raiseDispute(escrowId)` | Buyer | Flags escrow as disputed |
-| `resolveDispute(escrowId, releaseToBuyer)` | Admin | Settles dispute |
-| `getEscrow(escrowId)` | Anyone | Reads escrow details |
-
-### Events
-| Event | When |
-|---|---|
-| `EscrowCreated(id, buyer, seller, amount, description)` | On create |
-| `DeliveryConfirmed(id)` | On confirm |
-| `DisputeRaised(id)` | On dispute |
-| `DisputeResolved(id, releasedToBuyer)` | On resolution |
+| **Buyer** | Wallet that created the escrow | `createEscrow`, `confirmDelivery`, `raiseDispute` |
+| **Seller** | Wallet specified at creation | Receives funds on delivery confirmation |
+| **Admin** | Wallet that deployed the contract | `resolveDispute` only |
 
 ---
 
-## 🔗 Useful Links
+## Links
+
 - [Base Sepolia Explorer](https://sepolia.basescan.org)
-- [Base Sepolia Faucet](https://www.coinbase.com/faucets/base-ethereum-goerli-faucet)
+- [Coinbase Faucet](https://www.coinbase.com/faucets/base-ethereum-goerli-faucet)
+- [Alchemy Faucet](https://www.alchemy.com/faucets/base-sepolia)
 - [Hardhat Docs](https://hardhat.org/docs)
 - [ethers.js Docs](https://docs.ethers.org)
+
+---
+
+*Built for a hackathon. Deployed on testnet — do not use with real funds.*

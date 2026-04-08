@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="EscrowPay — TrustPay inspired UI on Base Sepolia" />
+  <title>EscrowPay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  
+  <!-- ─── Header ─── -->
+  <header class="header">
+    <div class="logo">
+      Escrow<span>Pay</span>
+    </div>
+    <nav class="nav-links">
+      <button class="nav-btn active" data-tab="send" onclick="switchTab('send')">Dashboard</button>
+      <button class="nav-btn" data-tab="track" onclick="switchTab('track')">Track / Claim</button>
+      <button class="nav-btn" data-tab="admin" onclick="switchTab('admin')">Admin</button>
+    </nav>
+    <div class="header-actions">
+      <div class="network-badge">
+        <span class="dot"></span> Base Sepolia
+      </div>
+      <div class="avatar">
+        👤
+      </div>
+    </div>
+  </header>
+
+  <!-- ─── Main Content ─── -->
+  <main class="main">
+    
+    <!-- ═══ SEND TAB ═══ -->
+    <div class="tab-content active" id="tab-send">
+      <div class="layout-2col">
+        
+        <!-- Left: Form -->
+        <div class="col-form">
+          <p class="section-label">NEW TRANSACTION</p>
+          <h1 class="page-title">Create Secure Escrow</h1>
+          <p class="page-desc">Enter the transaction details to initiate a protected payment. Your funds will be held securely until terms are met.</p>
+
+          <form id="sendForm" onsubmit="handleSend(event)">
+            
+            <!-- Recipient Info -->
+            <div class="form-section">
+              <h2 class="form-section-title">
+                <span class="icon">👥</span> Recipient Information
+              </h2>
+              <div class="form-row">
+                <div class="field">
+                  <label>SENDER UPI ID</label>
+                  <input type="text" id="buyerUpi" placeholder="client@upi" required />
+                </div>
+                <div class="field">
+                  <label>SELLER UPI ID</label>
+                  <input type="text" id="sellerUpi" placeholder="merchant@upi" required />
+                </div>
+              </div>
+            </div>
+
+            <!-- Product & Milestone -->
+            <div class="form-section">
+              <h2 class="form-section-title">
+                <span class="icon">📦</span> Product & Milestone
+              </h2>
+              <div class="field">
+                <label>PRODUCT/SERVICE NAME</label>
+                <input type="text" id="desc" placeholder="e.g. Custom Web Development" required />
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label>PAY AMOUNT (INR)</label>
+                  <input type="number" id="amount" min="1" placeholder="₹0" required />
+                </div>
+                <div class="field">
+                  <label>TRANSACTION DEADLINE</label>
+                  <input type="text" id="deadline" value="6 Hours from creation" disabled />
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary" id="sendBtn">
+              Confirm Holding <span class="btn-icon">🛡️</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Right: Summary -->
+        <div class="col-summary">
+          <div class="summary-card">
+            <div class="summary-header">
+              <h3>Transaction Summary</h3>
+              <span class="badge-protected">PROTECTED</span>
+            </div>
+
+            <div class="summary-item">
+              <div class="s-icon">💸</div>
+              <div class="s-text">
+                <label>PLATFORM FEE (0%)</label>
+                <span>₹0.00</span>
+              </div>
+            </div>
+
+            <div class="summary-item">
+              <div class="s-icon">⏱️</div>
+              <div class="s-text">
+                <label>ESTIMATED RELEASE</label>
+                <span>On confirmation / 6hr auto-release</span>
+              </div>
+            </div>
+
+            <div class="summary-total">
+              <label>TOTAL AMOUNT TO PAY</label>
+              <h2 id="summaryTotal">₹0.00</h2>
+            </div>
+
+            <div class="trust-box">
+              <span class="shield-icon">🛡️</span>
+              <p>EscrowPay holds your fiat representation securely on the blockchain state. The seller will only receive the money once you approve the delivery or the 6-hour deadline hits.</p>
+            </div>
+            
+            <div class="security-graphics">
+               <div class="placeholder-graphic">
+                  <span class="btn-gray">Secure Portal</span>
+               </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ═══ TRACK TAB ═══ -->
+    <div class="tab-content" id="tab-track">
+      <div class="centered-box">
+        <p class="section-label">TRACKING / MANAGEMENT</p>
+        <h1 class="page-title">Manage Transaction</h1>
+        <p class="page-desc">Enter your Escrow ID below to view its status or take actions like Confirming Delivery or Raising a Dispute.</p>
+
+        <div class="search-box">
+          <input type="number" id="trackId" placeholder="Escrow ID (e.g. 1)" min="1" />
+          <button class="btn-primary" onclick="handleTrack()">Search</button>
+        </div>
+
+        <!-- Track Result -->
+        <div class="result-card hidden" id="escrowCard">
+          <div class="res-head">
+            <h3>Escrow #<span id="resId"></span></h3>
+            <span class="badge" id="resBadge">AWAITING</span>
+          </div>
+
+          <div class="details-grid">
+            <div class="d-item">
+              <label>Amount</label>
+              <span id="resAmount">₹0</span>
+            </div>
+            <div class="d-item">
+              <label>Time Remaining</label>
+              <span id="countdown" class="countdown">--</span>
+            </div>
+            <div class="d-item">
+              <label>Buyer</label>
+              <span id="resBuyer">client@upi</span>
+            </div>
+            <div class="d-item">
+              <label>Seller</label>
+              <span id="resSeller">merchant@upi</span>
+            </div>
+            <div class="d-item full">
+              <label>Service Description</label>
+              <span id="resDesc">Web Development</span>
+            </div>
+          </div>
+
+          <div class="action-buttons" id="escrowActions">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="recent-tx-box">
+          <h3>Recent Transactions</h3>
+          <div class="table-container">
+            <table class="recent-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="recentTxBody">
+                <tr><td colspan="3" style="text-align:center; padding:20px;">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ═══ ADMIN TAB ═══ -->
+    <div class="tab-content" id="tab-admin">
+      <div class="centered-box">
+        <p class="section-label">ADMIN PANEL</p>
+        <h1 class="page-title">Resolve Disputes</h1>
+        <p class="page-desc">As the platform operator, you can resolve disputed transactions and decide which party receives the funds.</p>
+
+        <div class="admin-box">
+          <div class="field">
+            <label>DISPUTED ESCROW ID</label>
+            <input type="number" id="adminId" placeholder="Escrow ID" min="1" />
+          </div>
+          <div class="admin-actions">
+            <button class="btn-outline-red" onclick="handleResolve(true)">
+              Refund Buyer
+            </button>
+            <button class="btn-primary" onclick="handleResolve(false)">
+              Pay Seller
+            </button>
+          </div>
+        </div>
+        
+        <div class="stats-box">
+           <p><strong>Total Platform Volume:</strong> <span id="statBalance">₹0</span></p>
+           <p><strong>Total Transactions:</strong> <span id="statCount">0</span></p>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ─── Toasts ─── -->
+  <div id="toasts"></div>
+
+  <!-- ─── Footer ─── -->
+  <footer class="footer">
+    <div class="footer-left">
+      <strong>ESCROWPAY</strong>
+      <span class="brand-sub">PLATFORM</span>
+    </div>
+    <div class="footer-links">
+      <a href="#" id="basescanLink" target="_blank" style="color:var(--primary); font-weight:800;">VIEW ON BASESCAN ↗</a>
+      <a href="#">PRIVACY POLICY</a>
+      <a href="#">TERMS OF SERVICE</a>
+      <a href="#">COMPLIANCE</a>
+      <a href="#">HELP CENTER</a>
+    </div>
+    <div class="footer-right">
+      © 2026 ESCROWPAY. SECURE & TRANSPARENT.
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
