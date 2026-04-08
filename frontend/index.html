@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,8 +12,9 @@
   <!-- html5-qrcode for UPI QR scanning -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
+
 <body>
-  
+
   <!-- ─── Header ─── -->
   <header class="header">
     <div class="logo">
@@ -21,7 +23,10 @@
     <nav class="nav-links">
       <button class="nav-btn active" data-tab="send" onclick="switchTab('send')">Dashboard</button>
       <button class="nav-btn" data-tab="track" onclick="switchTab('track')">Track / Claim</button>
+      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">Profile</button>
       <button class="nav-btn" data-tab="admin" onclick="switchTab('admin')">Admin</button>
+      <button id="navAuthBtn" class="nav-btn outline-btn" onclick="openAuthModal()" style="margin-left:auto;">Login /
+        Signup</button>
     </nav>
     <div class="header-actions">
       <div class="network-badge">
@@ -35,19 +40,20 @@
 
   <!-- ─── Main Content ─── -->
   <main class="main">
-    
+
     <!-- ═══ SEND TAB ═══ -->
     <div class="tab-content active" id="tab-send">
       <div class="layout-2col">
-        
+
         <!-- Left: Form -->
         <div class="col-form">
           <p class="section-label">NEW TRANSACTION</p>
           <h1 class="page-title">Create Secure Escrow</h1>
-          <p class="page-desc">Enter the transaction details to initiate a protected payment. Your funds will be held securely until terms are met.</p>
+          <p class="page-desc">Enter the transaction details to initiate a protected payment. Your funds will be held
+            securely until terms are met.</p>
 
           <form id="sendForm" onsubmit="handleSend(event)">
-            
+
             <!-- Recipient Info -->
             <div class="form-section">
               <h2 class="form-section-title">
@@ -62,8 +68,15 @@
                   <label>SELLER UPI ID</label>
                   <div class="input-with-scan">
                     <input type="text" id="sellerUpi" placeholder="merchant@upi" required />
-                    <button type="button" class="btn-scan-qr" id="openScannerBtn" onclick="openQrScanner()" title="Scan merchant QR code">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h2v2h-2zm4 0h3v3h-3zm-4 4h3v3h-3zm4 3h3"/></svg>
+                    <button type="button" class="btn-scan-qr" id="openScannerBtn" onclick="openQrScanner()"
+                      title="Scan merchant QR code">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7" rx="1" />
+                        <rect x="14" y="3" width="7" height="7" rx="1" />
+                        <rect x="3" y="14" width="7" height="7" rx="1" />
+                        <path d="M14 14h2v2h-2zm4 0h3v3h-3zm-4 4h3v3h-3zm4 3h3" />
+                      </svg>
                       Scan QR
                     </button>
                   </div>
@@ -86,9 +99,22 @@
                   <input type="number" id="amount" min="1" placeholder="₹0" required />
                 </div>
                 <div class="field">
-                  <label>TRANSACTION DEADLINE</label>
-                  <input type="text" id="deadline" value="6 Hours from creation" disabled />
+                  <label>HOLDING PLAN</label>
+                  <select id="holdingPlan" class="holding-select" onchange="onPlanChange()">
+                    <option value="6" data-fee="0">Standard &mdash; 6 Hours (Free)</option>
+                    <option value="12" data-fee="10">Extended &mdash; 12 Hours (₹10)</option>
+                    <option value="24" data-fee="25">Full Day &mdash; 24 Hours (₹25)</option>
+                    <option value="72" data-fee="50">3 Days (₹50)</option>
+                    <option value="168" data-fee="100">1 Week &mdash; 7 Days (₹100)</option>
+                    <option value="custom" data-fee="">Custom Period</option>
+                  </select>
                 </div>
+              </div>
+              <!-- Custom days row: shown only when "Custom" is selected -->
+              <div class="field hidden" id="customDaysRow">
+                <label>CUSTOM DURATION (days, 1–30)</label>
+                <input type="number" id="customDays" min="1" max="30" placeholder="e.g. 14" oninput="onPlanChange()" />
+                <span class="custom-fee-hint" id="customFeeHint"></span>
               </div>
             </div>
 
@@ -109,16 +135,16 @@
             <div class="summary-item">
               <div class="s-icon">💸</div>
               <div class="s-text">
-                <label>PLATFORM FEE (0%)</label>
-                <span>₹0.00</span>
+                <label id="feeLabel">PLATFORM FEE</label>
+                <span id="summaryFee">₹0.00</span>
               </div>
             </div>
 
             <div class="summary-item">
               <div class="s-icon">⏱️</div>
               <div class="s-text">
-                <label>ESTIMATED RELEASE</label>
-                <span>On confirmation / 6hr auto-release</span>
+                <label>HOLDING PERIOD</label>
+                <span id="summaryPeriod">6 hours &mdash; auto-release on expiry</span>
               </div>
             </div>
 
@@ -129,13 +155,14 @@
 
             <div class="trust-box">
               <span class="shield-icon">🛡️</span>
-              <p>EscrowPay holds your fiat representation securely on the blockchain state. The seller will only receive the money once you approve the delivery or the 6-hour deadline hits.</p>
+              <p>TrustPay holds your fiat representation securely on the blockchain. The seller receives payment
+                only after you confirm delivery or the holding period expires.</p>
             </div>
-            
+
             <div class="security-graphics">
-               <div class="placeholder-graphic">
-                  <span class="btn-gray">Secure Portal</span>
-               </div>
+              <div class="placeholder-graphic">
+                <span class="btn-gray">Secure Portal</span>
+              </div>
             </div>
           </div>
         </div>
@@ -149,7 +176,8 @@
       <div class="centered-box">
         <p class="section-label">TRACKING / MANAGEMENT</p>
         <h1 class="page-title">Manage Transaction</h1>
-        <p class="page-desc">Enter your Escrow ID below to view its status or take actions like Confirming Delivery or Raising a Dispute.</p>
+        <p class="page-desc">Enter your Escrow ID below to view its status or take actions like Confirming Delivery or
+          Raising a Dispute.</p>
 
         <div class="search-box">
           <input type="number" id="trackId" placeholder="Escrow ID (e.g. 1)" min="1" />
@@ -204,7 +232,9 @@
                 </tr>
               </thead>
               <tbody id="recentTxBody">
-                <tr><td colspan="3" style="text-align:center; padding:20px;">Loading...</td></tr>
+                <tr>
+                  <td colspan="3" style="text-align:center; padding:20px;">Loading...</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -219,31 +249,179 @@
       <div class="centered-box">
         <p class="section-label">ADMIN PANEL</p>
         <h1 class="page-title">Resolve Disputes</h1>
-        <p class="page-desc">As the platform operator, you can resolve disputed transactions and decide which party receives the funds.</p>
+        <p class="page-desc">As the platform operator, you can resolve disputed transactions and decide which party
+          receives the funds.</p>
 
-        <div class="admin-box">
-          <div class="field">
-            <label>DISPUTED ESCROW ID</label>
-            <input type="number" id="adminId" placeholder="Escrow ID" min="1" />
+        <!-- Search bar -->
+        <div class="search-box">
+          <input type="number" id="adminId" placeholder="Escrow ID (e.g. 3)" min="1"
+            onkeydown="if(event.key==='Enter') handleAdminSearch()" />
+          <button class="btn-primary" onclick="handleAdminSearch()" id="adminSearchBtn">Lookup</button>
+        </div>
+
+        <!-- Transaction Preview Card (hidden until lookup) -->
+        <div class="result-card hidden" id="adminEscrowCard">
+          <div class="res-head">
+            <h3>Escrow #<span id="adminResId"></span></h3>
+            <span class="badge" id="adminResBadge">AWAITING</span>
           </div>
-          <div class="admin-actions">
+
+          <div class="details-grid">
+            <div class="d-item">
+              <label>Amount</label>
+              <span id="adminResAmount">₹0</span>
+            </div>
+            <div class="d-item">
+              <label>Status</label>
+              <span id="adminResState">—</span>
+            </div>
+            <div class="d-item">
+              <label>Buyer (Sender)</label>
+              <span id="adminResBuyer">—</span>
+            </div>
+            <div class="d-item">
+              <label>Seller (Merchant)</label>
+              <span id="adminResSeller">—</span>
+            </div>
+            <div class="d-item full">
+              <label>Description</label>
+              <span id="adminResDesc">—</span>
+            </div>
+            <div class="d-item full">
+              <label>Deadline</label>
+              <span id="adminResDeadline">—</span>
+            </div>
+          </div>
+
+          <!-- Resolve actions — shown only for DISPUTED state -->
+          <div id="adminResolveActions" class="admin-actions" style="display:none;">
             <button class="btn-outline-red" onclick="handleResolve(true)">
-              Refund Buyer
+              ↩ Refund Buyer
             </button>
             <button class="btn-primary" onclick="handleResolve(false)">
-              Pay Seller
+              ✓ Pay Seller
             </button>
           </div>
+
+          <!-- Non-disputed notice -->
+          <div id="adminNonDisputedNotice" class="admin-notice hidden"></div>
         </div>
-        
+
         <div class="stats-box">
-           <p><strong>Total Platform Volume:</strong> <span id="statBalance">₹0</span></p>
-           <p><strong>Total Transactions:</strong> <span id="statCount">0</span></p>
+          <p><strong>Total Platform Volume:</strong> <span id="statBalance">₹0</span></p>
+          <p><strong>Total Transactions:</strong> <span id="statCount">0</span></p>
         </div>
       </div>
     </div>
 
+    <!-- ════ PROFILE TAB ════ -->
+    <div id="profile-container" class="tab-content">
+      <div class="view-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <h2>Your Profile</h2>
+          <p>View your transaction history and subscription.</p>
+        </div>
+        <button class="btn-outline-red" style="padding: 10px 20px; border-radius:100px;" onclick="handleLogout()">Log
+          Out</button>
+      </div>
+
+      <div class="profile-layout">
+        <!-- Subscription Box -->
+        <div class="subscription-box" id="subBox">
+          <h3>Subscription Status</h3>
+          <p id="subStatus">You are on the <strong>STANDARD</strong> plan.</p>
+          <button id="upgradeBtn" class="btn-primary" onclick="openSubscribeModal()">⭐️ Upgrade to PRO (5% Off
+            Fees)</button>
+          <p class="pro-perks hidden" id="proPerks">✅ You are enjoying 5% flat fee discounts on all escrows!</p>
+        </div>
+
+        <!-- History Box -->
+        <div class="history-box">
+          <h3>Your Recent Transactions</h3>
+          <div class="table-card">
+            <table class="recent-table" id="userHistoryTable">
+              <thead>
+                <tr>
+                  <th>Escrow #</th>
+                  <th>Role</th>
+                  <th>Counterparty</th>
+                  <th>Amount</th>
+                  <th>Fee Paid</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">Log in to view
+                    history</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
+  </div>
+
+  <!-- ════ AUTHENTICATION MODAL ════ -->
+  <div id="authModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h2 id="authTitle">Log In</h2>
+      <p id="authDesc">Access your transaction history and subscription.</p>
+      <form id="authForm" onsubmit="handleAuth(event)">
+        <div class="field">
+          <label>UPI ID</label>
+          <input type="text" id="authUpi" placeholder="e.g. yourname@upi" required />
+        </div>
+        <div class="field">
+          <label>PASSWORD</label>
+          <input type="password" id="authPassword" placeholder="******" required />
+        </div>
+        <button type="submit" class="btn-primary w-100" id="authSubmitBtn">Log In</button>
+      </form>
+      <div class="modal-footer">
+        <a href="#" id="authToggle" onclick="toggleAuthMode()">Need an account? Sign up</a>
+        <button class="btn-text" onclick="closeAuthModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ SUBSCRIBE MODAL ════ -->
+  <div id="subscribeModal" class="modal-overlay hidden">
+    <div class="modal-card" style="max-width: 650px;">
+      <h2>Upgrade to PRO</h2>
+      <p style="margin-bottom:20px;">Select a premium subscription plan to unlock a flat 50% discount on all your smart
+        escrow platform fees.</p>
+
+      <div class="plans-grid">
+        <div class="plan-card">
+          <h4>Pro Monthly</h4>
+          <div class="plan-price">₹2,800<span>/mo</span></div>
+          <ul class="plan-features">
+            <li>0.8% Off Escrow Fees</li>
+            <li>Priority Support</li>
+          </ul>
+          <button class="btn-primary w-100" onclick="handleUpgrade()">Subscribe Now</button>
+        </div>
+
+        <div class="plan-card highlight">
+          <div class="plan-badge">Most Popular</div>
+          <h4>Pro 6-Months</h4>
+          <div class="plan-price">₹15,000<span>/6mo</span></div>
+          <ul class="plan-features">
+            <li>5% Off Escrow Fees</li>
+            <li>Dedicated Account Manager</li>
+          </ul>
+          <button class="btn-primary w-100" onclick="handleUpgrade()">Subscribe Now</button>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="justify-content:center;">
+        <button class="btn-text" onclick="closeSubscribeModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ─── QR Scanner Modal ─── -->
   <div id="qrScannerModal" class="qr-modal hidden">
@@ -251,12 +429,19 @@
     <div class="qr-modal-box">
       <div class="qr-modal-header">
         <div class="qr-modal-title">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h2v2h-2zm4 0h3v3h-3zm-4 4h3v3h-3zm4 3h3"/></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <path d="M14 14h2v2h-2zm4 0h3v3h-3zm-4 4h3v3h-3zm4 3h3" />
+          </svg>
           Scan Merchant QR Code
         </div>
         <button class="qr-modal-close" onclick="closeQrScanner()" title="Close">&times;</button>
       </div>
-      <p class="qr-modal-hint">Point the camera at the merchant's UPI QR code. The UPI ID will be filled automatically.</p>
+      <p class="qr-modal-hint">Point the camera at the merchant's UPI QR code. The UPI ID will be filled automatically.
+      </p>
       <div class="qr-viewfinder-wrap">
         <div id="qr-reader"></div>
         <div class="qr-corner tl"></div>
@@ -282,7 +467,8 @@
       <span class="brand-sub">PLATFORM</span>
     </div>
     <div class="footer-links">
-      <a href="#" id="basescanLink" target="_blank" style="color:var(--primary); font-weight:800;">VIEW ON BASESCAN ↗</a>
+      <a href="#" id="basescanLink" target="_blank" style="color:var(--primary); font-weight:800;">VIEW ON BASESCAN
+        ↗</a>
       <a href="#">PRIVACY POLICY</a>
       <a href="#">TERMS OF SERVICE</a>
       <a href="#">COMPLIANCE</a>
@@ -295,4 +481,5 @@
 
   <script src="app.js"></script>
 </body>
+
 </html>

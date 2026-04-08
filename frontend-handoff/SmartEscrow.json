@@ -2,7 +2,7 @@
   "contractName": "SmartEscrow",
   "network": "baseSepolia",
   "chainId": 84532,
-  "contractAddress": "0x0EBd9885f382daE27936FeDe6399B1b647a04dDB",
+  "contractAddress": "0x5454251DDEe72a20b32D84E734C18dA398C876d4",
   "rpcUrl": "https://sepolia.base.org",
   "abi": [
     {
@@ -90,6 +90,12 @@
         },
         {
           "indexed": false,
+          "internalType": "uint256",
+          "name": "feeRupees",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
           "internalType": "string",
           "name": "description",
           "type": "string"
@@ -98,6 +104,12 @@
           "indexed": false,
           "internalType": "uint256",
           "name": "deadline",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "durationSeconds",
           "type": "uint256"
         }
       ],
@@ -119,7 +131,20 @@
     },
     {
       "inputs": [],
-      "name": "CLAIM_WINDOW",
+      "name": "MAX_DURATION",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "MIN_DURATION",
       "outputs": [
         {
           "internalType": "uint256",
@@ -190,6 +215,16 @@
           "internalType": "string",
           "name": "_description",
           "type": "string"
+        },
+        {
+          "internalType": "uint256",
+          "name": "_durationSeconds",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "_feeRupees",
+          "type": "uint256"
         }
       ],
       "name": "createEscrow",
@@ -242,6 +277,11 @@
           "type": "uint256"
         },
         {
+          "internalType": "uint256",
+          "name": "feeRupees",
+          "type": "uint256"
+        },
+        {
           "internalType": "enum SmartEscrow.State",
           "name": "state",
           "type": "uint8"
@@ -254,6 +294,11 @@
         {
           "internalType": "uint256",
           "name": "deadline",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "durationSeconds",
           "type": "uint256"
         }
       ],
@@ -299,6 +344,16 @@
           "internalType": "uint256",
           "name": "deadline",
           "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "feeRupees",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "durationSeconds",
+          "type": "uint256"
         }
       ],
       "stateMutability": "view",
@@ -342,6 +397,19 @@
     },
     {
       "inputs": [],
+      "name": "totalFeeVolume",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
       "name": "totalFiatVolume",
       "outputs": [
         {
@@ -354,5 +422,5 @@
       "type": "function"
     }
   ],
-  "exportedAt": "2026-04-07T18:53:09.524Z"
+  "exportedAt": "2026-04-08T07:53:52.623Z"
 }

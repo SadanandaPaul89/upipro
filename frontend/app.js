@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════
-   EscrowPay V4 — TrustPay UI Logic
+   EscrowPay V4 — EscrowPay UI Logic
    ══════════════════════════════════════════════ */
 
 const API = window.location.origin + "/api";
@@ -13,15 +13,13 @@ document.addEventListener("DOMContentLoaded", () => {
     loadRecentEscrows();
   }, 30000);
 
-  // Dynamic Amount Update for Summary Card
+  // Update summary card whenever amount or plan changes
   const amountInput = document.getElementById("amount");
   if (amountInput) {
-    amountInput.addEventListener("input", (e) => {
-      const val = parseFloat(e.target.value) || 0;
-      // In TrustPay design, "Platform fee" is fixed or calculated. We do 0% as requested.
-      document.getElementById("summaryTotal").textContent = "₹" + val.toFixed(2);
-    });
+    amountInput.addEventListener("input", onPlanChange);
   }
+  // Initialise summary for default plan
+  onPlanChange();
 });
 
 // ══════════════════════════════════════════════
@@ -33,12 +31,12 @@ async function loadStats() {
     const data = await res.json();
     const countEl = document.getElementById("statCount");
     const balEl = document.getElementById("statBalance");
-    
-    if(countEl) countEl.textContent = data.escrowCount || "0";
-    if(balEl) balEl.textContent = "₹ " + (data.totalVolume || "0");
-    
+
+    if (countEl) countEl.textContent = data.escrowCount || "0";
+    if (balEl) balEl.textContent = "₹ " + (data.totalVolume || "0");
+
     const baseLink = document.getElementById("basescanLink");
-    if(baseLink && data.contractAddress) {
+    if (baseLink && data.contractAddress) {
       baseLink.href = `https://sepolia.basescan.org/address/${data.contractAddress}`;
     }
   } catch (err) {
@@ -54,10 +52,10 @@ async function loadRecentEscrows() {
     const res = await fetch(`${API}/escrows`);
     if (!res.ok) return;
     const data = await res.json();
-    
+
     const tbody = document.getElementById("recentTxBody");
     if (!tbody) return;
-    
+
     if (data.length === 0) {
       tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-muted);">No transactions yet</td></tr>';
       return;
@@ -75,17 +73,103 @@ async function loadRecentEscrows() {
   }
 }
 
-// ══════════════════════════════════════════════
+// ──────────────────────────────────────────────
+//  Holding Plan — Fee Calculator
+// ──────────────────────────────────────────────
+
+/**
+ * Returns { hours, feeFlat } for the currently selected plan.
+ * For "custom", feeFlat = ₹15 per day (min 6h enforced on-chain).
+ */
+function getSelectedPlan() {
+  const sel = document.getElementById("holdingPlan");
+  if (!sel) return { hours: 6, feeFlat: 0 };
+
+  const val = sel.value;
+  if (val === "custom") {
+    const days = Math.min(30, Math.max(1, parseFloat(document.getElementById("customDays")?.value) || 1));
+    const feeFlat = days * 15; // flat ₹15 per day
+    return { hours: days * 24, feeFlat };
+  }
+
+  const opt = sel.options[sel.selectedIndex];
+  return { hours: parseInt(val), feeFlat: parseFloat(opt.dataset.fee || "0") };
+}
+
+/** Compute total fee. If Pro, give 50% flat discount. */
+function calculateFee(amount, feeFlat) {
+  let fee = feeFlat;
+  if (currentUser && currentUser.isPro) {
+    fee = fee / 2; // 50% discount for PRO users
+  }
+  return fee;
+}
+
+/** Format hours into a human-readable label. */
+function formatDuration(hours) {
+  if (hours < 24)  return `${hours} hour${hours > 1 ? "s" : ""}`;
+  if (hours < 168) return `${hours / 24} day${hours / 24 > 1 ? "s" : ""}`;
+  return `${hours / 168} week${hours / 168 > 1 ? "s" : ""}`;
+}
+
+/** Called on plan change or amount input — refreshes the summary card. */
+function onPlanChange() {
+  const sel         = document.getElementById("holdingPlan");
+  const customRow   = document.getElementById("customDaysRow");
+  const customHint  = document.getElementById("customFeeHint");
+  const isCustom    = sel && sel.value === "custom";
+
+  // Show / hide custom days input
+  if (customRow) customRow.classList.toggle("hidden", !isCustom);
+
+  const { hours, feeFlat } = getSelectedPlan();
+  const amount  = parseFloat(document.getElementById("amount")?.value) || 0;
+  const fee     = calculateFee(amount, feeFlat);
+  const total   = amount + fee;
+
+  // Custom fee hint
+  if (isCustom && customHint) {
+    const days = parseFloat(document.getElementById("customDays")?.value) || 1;
+    const flat  = days * 15;
+    customHint.textContent = `Flat fee: ₹${flat}`;
+  }
+
+  // Update summary card
+  const feeLabel    = document.getElementById("feeLabel");
+  const summaryFee  = document.getElementById("summaryFee");
+  const summaryPeriod = document.getElementById("summaryPeriod");
+  const summaryTotal  = document.getElementById("summaryTotal");
+
+  if (feeLabel)      feeLabel.textContent    = feeFlat > 0 ? `PLATFORM FEE` : "PLATFORM FEE (Standard — Free)";
+  if (summaryFee)    summaryFee.textContent   = feeFlat > 0 ? `+₹${fee.toFixed(2)}` : "Free";
+  if (summaryPeriod) summaryPeriod.textContent = `${formatDuration(hours)} — auto-release on expiry`;
+  if (summaryTotal)  summaryTotal.textContent  = `₹${total.toFixed(2)}`;
+}
+
+// ──────────────────────────────────────────────
 //  Send Money (Create Escrow)
-// ══════════════════════════════════════════════
+// ──────────────────────────────────────────────
 async function handleSend(e) {
   e.preventDefault();
   const btn = document.getElementById("sendBtn");
+
+  const { hours, feeFlat } = getSelectedPlan();
+  const amount  = parseFloat(document.getElementById("amount").value) || 0;
+  const fee     = calculateFee(amount, feeFlat);
+
+  // Validate custom days
+  if (document.getElementById("holdingPlan").value === "custom") {
+    const days = parseFloat(document.getElementById("customDays").value);
+    if (!days || days < 1 || days > 30) return toast("Enter a custom duration between 1–30 days", "error");
+  }
+
   const data = {
-    buyerUpi: document.getElementById("buyerUpi").value.trim(),
-    sellerUpi: document.getElementById("sellerUpi").value.trim(),
-    amount: document.getElementById("amount").value,
-    description: document.getElementById("desc").value.trim(),
+    buyerUpi:      document.getElementById("buyerUpi").value.trim(),
+    sellerUpi:     document.getElementById("sellerUpi").value.trim(),
+    amount:        document.getElementById("amount").value,
+    description:   document.getElementById("desc").value.trim(),
+    durationHours: hours,
+    feeAmount:     fee,
   };
 
   if (!data.buyerUpi || !data.sellerUpi || !data.amount || !data.description) {
@@ -104,11 +188,13 @@ async function handleSend(e) {
     if (!res.ok) throw new Error(result.error);
 
     const txLink = `<a href="https://sepolia.basescan.org/tx/${result.txHash}" target="_blank" style="color:white; text-decoration:underline; font-weight:700;">View Tx ↗</a>`;
-    toast(`✅ Escrow #${result.escrowId} created! ${txLink}`, "success", 5000);
+    const feeNote = fee > 0 ? ` (+₹${fee} fee)` : "";
+    toast(`✅ Escrow #${result.escrowId} created! ${feeNote} ${txLink}`, "success", 5000);
     document.getElementById("sendForm").reset();
-    document.getElementById("summaryTotal").textContent = "₹0.00";
+    // Reset summary after form reset
+    onPlanChange();
     loadStats();
-    
+
     // Automatically jump to track tab
     setTimeout(() => {
       document.getElementById("trackId").value = result.escrowId;
@@ -250,12 +336,80 @@ async function handleClaim(id) {
   }
 }
 
-async function handleResolve(releaseToBuyer) {
-  const id = parseInt(document.getElementById("adminId").value);
-  if (!id || id < 1) return toast("Enter a valid escrow ID", "error");
+// Holds the currently previewed admin escrow ID
+let _adminEscrowId = null;
+
+// ── Admin: Lookup escrow by ID and show full details ──
+async function handleAdminSearch() {
+  const input = document.getElementById("adminId");
+  const id = parseInt(input.value);
+  if (!id || id < 1) return toast("Enter a valid Escrow ID", "error");
+
+  const btn = document.getElementById("adminSearchBtn");
+  setLoading(btn, true);
 
   try {
-    const action = releaseToBuyer ? "Refunding buyer..." : "Paying seller...";
+    const res = await fetch(`${API}/escrow/${id}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+
+    _adminEscrowId = data.id;
+
+    // Populate fields
+    document.getElementById("adminResId").textContent     = data.id;
+    document.getElementById("adminResAmount").textContent = "₹ " + data.amount;
+    document.getElementById("adminResBuyer").textContent  = data.buyerUpi;
+    document.getElementById("adminResSeller").textContent = data.sellerUpi;
+    document.getElementById("adminResDesc").textContent   = data.description;
+    document.getElementById("adminResDeadline").textContent =
+      new Date(data.deadline).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+    // State badge — use same labels as the Track tab
+    const stateLabels = ["AWAITING", "COMPLETE", "DISPUTED", "RESOLVED", "EXPIRED"];
+    const label = stateLabels[data.state] || "UNKNOWN";
+    const badge = document.getElementById("adminResBadge");
+    badge.className = "badge " + label;
+    badge.textContent = label;
+    document.getElementById("adminResState").textContent = label;
+
+    // Always show resolve buttons — admin has full override authority
+    const resolveEl = document.getElementById("adminResolveActions");
+    const noticeEl  = document.getElementById("adminNonDisputedNotice");
+
+    resolveEl.style.display = "flex";
+
+    // Show an informational notice for non-disputed states (buttons still visible)
+    if (data.state !== 2) {
+      noticeEl.classList.remove("hidden");
+      noticeEl.textContent =
+        data.state === 3 ? "ℹ️ Already RESOLVED — you can still override below."
+        : data.state === 1 ? "ℹ️ Delivery was CONFIRMED — override if needed."
+        : data.state === 4 ? "ℹ️ This escrow has EXPIRED — override if needed."
+        : "ℹ️ No dispute raised yet — use caution when overriding.";
+    } else {
+      noticeEl.classList.add("hidden");
+    }
+
+    // Reveal the card
+    document.getElementById("adminEscrowCard").classList.remove("hidden");
+  } catch (err) {
+    toast(`❌ ${err.message}`, "error");
+    document.getElementById("adminEscrowCard").classList.add("hidden");
+    _adminEscrowId = null;
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+async function handleResolve(releaseToBuyer) {
+  const id = _adminEscrowId || parseInt(document.getElementById("adminId").value);
+  if (!id || id < 1) return toast("Lookup an escrow first", "error");
+
+  const btns = document.querySelectorAll("#adminResolveActions button");
+  btns.forEach(b => { b.disabled = true; b.style.opacity = 0.6; });
+
+  try {
+    const action = releaseToBuyer ? "Refunding buyer…" : "Paying seller…";
     toast(action, "info");
     const res = await fetch(`${API}/escrow/${id}/resolve`, {
       method: "POST",
@@ -264,10 +418,197 @@ async function handleResolve(releaseToBuyer) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    toast(`✅ ${data.message}`, "success");
+
+    const txLink = `<a href="https://sepolia.basescan.org/tx/${data.txHash}" target="_blank" style="color:white;text-decoration:underline;font-weight:700;">View Tx ↗</a>`;
+    toast(`✅ ${data.message} ${txLink}`, "success", 6000);
     loadStats();
+
+    // Refresh the card to show RESOLVED state
+    await handleAdminSearch();
   } catch (err) {
     toast(`❌ ${err.message}`, "error");
+    btns.forEach(b => { b.disabled = false; b.style.opacity = 1; });
+  }
+}
+
+// ══════════════════════════════════════════════
+//  Authentication & Profile
+// ══════════════════════════════════════════════
+let currentUser = null; // { upi, isPro }
+let authToken = null;
+let authMode = "login";
+
+function openAuthModal() {
+  document.getElementById("authModal").classList.remove("hidden");
+}
+
+function handleLogout() {
+  currentUser = null;
+  authToken = null;
+  document.getElementById("navAuthBtn").textContent = "Login / Signup";
+  document.getElementById("navAuthBtn").onclick = openAuthModal;
+  
+  // Clear history table
+  const tbody = document.querySelector("#userHistoryTable tbody");
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">Log in to view history</td></tr>`;
+  }
+  
+  toast("Logged out successfully", "success");
+  switchTab("send"); // Return to dashboard
+  onPlanChange(); // recalculate fees in case discount removed
+}
+
+function closeAuthModal() {
+  document.getElementById("authModal").classList.add("hidden");
+  document.getElementById("authForm").reset();
+}
+
+function toggleAuthMode() {
+  authMode = authMode === "login" ? "signup" : "login";
+  document.getElementById("authTitle").textContent = authMode === "login" ? "Log In" : "Sign Up";
+  document.getElementById("authSubmitBtn").textContent = authMode === "login" ? "Log In" : "Create Account";
+  document.getElementById("authToggle").textContent = authMode === "login" ? "Need an account? Sign up" : "Already have an account? Log in";
+  document.getElementById("authDesc").textContent = authMode === "login" ? "Access your transaction history and subscription." : "Create an account to track transactions and save on fees.";
+}
+
+async function handleAuth(e) {
+  e.preventDefault();
+  const upi = document.getElementById("authUpi").value.trim();
+  const password = document.getElementById("authPassword").value;
+  const btn = document.getElementById("authSubmitBtn");
+
+  setLoading(btn, true);
+  try {
+    const endpoint = authMode === "login" ? "/auth/login" : "/auth/signup";
+    const res = await fetch(`${API}${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ upi, password })
+    });
+    const data = await res.json();
+    
+    if (!res.ok) throw new Error(data.error);
+
+    if (authMode === "signup") {
+      toast("Account created! Logging you in...", "success");
+      authMode = "login";
+      await handleAuth(e); // auto login
+      return;
+    }
+
+    // Login successful
+    authToken = data.token;
+    currentUser = { upi: data.upi, isPro: data.isPro };
+    
+    toast(`Welcome back, ${data.upi}!`, "success");
+    document.getElementById("navAuthBtn").textContent = "My Account";
+    document.getElementById("navAuthBtn").onclick = () => switchTab('profile');
+    
+    // Auto fill sender if on Dashboard
+    const buyerInput = document.getElementById("buyerUpi");
+    if (buyerInput && !buyerInput.value) {
+      buyerInput.value = data.upi;
+    }
+
+    closeAuthModal();
+    onPlanChange(); // recalculate fees in case discount applies
+    
+  } catch (err) {
+    toast(`❌ ${err.message}`, "error");
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+function openSubscribeModal() {
+  document.getElementById("subscribeModal").classList.remove("hidden");
+}
+
+function closeSubscribeModal() {
+  document.getElementById("subscribeModal").classList.add("hidden");
+}
+
+async function handleUpgrade() {
+  if (!authToken) {
+    closeSubscribeModal();
+    return openAuthModal();
+  }
+  
+  const btns = document.querySelectorAll("#subscribeModal button");
+  btns.forEach(b => setLoading(b, true));
+  
+  try {
+    const res = await fetch(`${API}/auth/subscribe`, {
+      method: "POST",
+      headers: { "Authorization": authToken }
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    
+    toast("✨ Upgraded to PRO successfully!", "success");
+    currentUser.isPro = true;
+    loadProfile();
+    onPlanChange(); // instantly triggers 50% discount on form
+    closeSubscribeModal();
+  } catch(err) {
+    toast(`❌ ${err.message}`, "error");
+  } finally {
+    btns.forEach(b => setLoading(b, false));
+  }
+}
+
+async function loadProfile() {
+  if (!currentUser) return;
+  
+  // Render Subscription status
+  const statusEl = document.getElementById("subStatus");
+  const perksEl = document.getElementById("proPerks");
+  const upgradeBtn = document.getElementById("upgradeBtn");
+  
+  if (currentUser.isPro) {
+    statusEl.innerHTML = `You are on the <strong>PRO</strong> plan.`;
+    perksEl.classList.remove("hidden");
+    upgradeBtn.classList.add("hidden");
+  } else {
+    statusEl.innerHTML = `You are on the <strong>STANDARD</strong> plan.`;
+    perksEl.classList.add("hidden");
+    upgradeBtn.classList.remove("hidden");
+  }
+
+  // Fetch History
+  try {
+    const res = await fetch(`${API}/escrows/user`, {
+      headers: { "Authorization": authToken }
+    });
+    if (!res.ok) throw new Error("Failed to load history");
+    const history = await res.json();
+    
+    const tbody = document.querySelector("#userHistoryTable tbody");
+    tbody.innerHTML = "";
+    
+    if (history.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">No transactions yet.</td></tr>`;
+      return;
+    }
+    
+    history.forEach(tx => {
+      const isSender = tx.role === "Buyer";
+      const badgeClass = isSender ? "AWAITING" : "COMPLETE"; // simple color code
+      
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><strong>#${tx.id}</strong></td>
+        <td><span class="badge ${badgeClass}">${tx.role}</span></td>
+        <td>${tx.party}</td>
+        <td>₹${tx.amount}</td>
+        <td>₹${tx.fee}</td>
+        <td><span class="badge ${tx.stateLabel}">${tx.stateLabel}</span></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch (err) {
+    console.error(err);
   }
 }
 
@@ -276,56 +617,74 @@ async function handleResolve(releaseToBuyer) {
 // ══════════════════════════════════════════════
 let isAdminAuthed = false;
 
+// ─── Tab Switching ───
 async function switchTab(name) {
   if (name === 'admin' && !isAdminAuthed) {
     const success = await verifyAdmin();
-    if (!success) {
-      toast("Unauthorized: You are not the admin.", "error");
-      return; 
-    }
+    if (!success) return; // verifyAdmin handles the toasts
     isAdminAuthed = true;
   }
-
-  // Update nav buttons
-  document.querySelectorAll(".nav-btn").forEach(t => t.classList.remove("active"));
-  document.querySelector(`.nav-btn[data-tab="${name}"]`).classList.add("active");
+  document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach(el => el.classList.remove("active"));
   
-  // Update views
-  document.querySelectorAll(".tab-content").forEach(p => p.classList.remove("active"));
-  document.getElementById(`tab-${name}`).classList.add("active");
+  const contentEl = document.getElementById(name + "-container") || document.getElementById(`tab-${name}`);
+  if (contentEl) contentEl.classList.add("active");
+  const btnEl = document.querySelector(`.nav-btn[onclick="switchTab('${name}')"]`) || document.querySelector(`.nav-btn[data-tab="${name}"]`);
+  if (btnEl) btnEl.classList.add("active");
+
+  if (name === "profile" && currentUser) {
+    loadProfile();
+  }
 }
 
 async function verifyAdmin() {
-  if (typeof window.ethereum === 'undefined') {
-    toast("No Web3 wallet found. Please install MetaMask.", "error");
-    return false;
-  }
-  
   try {
-    toast("Please sign the MetaMask pop-up...", "info", 5000);
-    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-    if (!accounts || accounts.length === 0) return false;
+    if (!window.ethereum) {
+      toast("Please install MetaMask to access the Admin Panel.", "error");
+      return false;
+    }
+    
+    // Explicitly prompt the user to sign
+    toast("Please sign the MetaMask pop-up...", "info");
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    
+    if (!accounts || accounts.length === 0) {
+      toast("No accounts returned from MetaMask.", "error");
+      return false;
+    }
     
     const userAddress = accounts[0].toLowerCase();
     
-    // Fetch real relay address from our backend
+    // Fetch backend relay address to compare
     const res = await fetch(`${API}/stats`);
-    if (!res.ok) throw new Error("Failed to fetch backend settings");
     const data = await res.json();
-    const adminAddress = (data.relayAddress || "").toLowerCase();
-    
-    if (userAddress === adminAddress) {
-      toast(`✅ Verified as Admin: ${userAddress.substring(0,6)}...`, "success");
-      return true;
-    } else {
+    if (!data.relayAddress) {
+      toast("Could not fetch the Admin Relay address from backend.", "error");
       return false;
     }
-  } catch (err) {
+
+    const adminAddress = data.relayAddress.toLowerCase();
+
+    if (userAddress !== adminAddress) {
+      console.warn("MetaMask Admin Auth Failed: User Wallet", userAddress, "!= Authorized", adminAddress);
+      toast(`Access Denied! Connected wallet (${userAddress.substring(0, 6)}...) is not the authorized Admin.`, "error", 4000);
+      return false;
+    }
+    
+    toast(`✅ Verified as Admin: ${userAddress.substring(0, 6)}...`, "success");
+    return true;
+  } catch(err) {
     console.error(err);
-    toast("Authorization failed or user rejected.", "error");
+    if (err.code === 4001) {
+      toast("MetaMask authentication cancelled by user.", "error");
+    } else {
+      toast("MetaMask authentication failed: " + err.message, "error");
+    }
     return false;
   }
 }
+
+
 
 function setLoading(btn, loading) {
   if (loading) {
@@ -376,7 +735,7 @@ function openQrScanner() {
           cam.id,
           { fps: 12, qrbox: { width: 240, height: 240 }, aspectRatio: 1.0 },
           (decodedText) => onQrSuccess(decodedText),
-          () => {} // ignore per-frame errors
+          () => { } // ignore per-frame errors
         );
       })
       .then(() => {
@@ -442,7 +801,7 @@ function closeQrScanner() {
 
   if (qrScanner && qrScannerRunning) {
     qrScanner.stop()
-      .catch(() => {}) // ignore stop errors
+      .catch(() => { }) // ignore stop errors
       .finally(() => {
         qrScanner = null;
         qrScannerRunning = false;
@@ -478,10 +837,10 @@ function toast(msg, type = "", timeout = 4000) {
   const t = document.createElement("div");
   t.className = `toast ${type}`;
   t.innerHTML = msg; // allow HTML for links
-  
-  if(type === 'error') t.style.backgroundColor = 'var(--danger)';
-  if(type === 'success') t.style.backgroundColor = 'var(--success)';
-  
+
+  if (type === 'error') t.style.backgroundColor = 'var(--danger)';
+  if (type === 'success') t.style.backgroundColor = 'var(--success)';
+
   c.appendChild(t);
   setTimeout(() => {
     t.style.opacity = 0;

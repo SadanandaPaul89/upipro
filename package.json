@@ -1,5 +1,5 @@
 {
-  "name": "escrowpay-contracts",
+  "name": "EscrowPay-contracts",
   "version": "1.0.0",
   "description": "SmartEscrow contract backend for EscrowPay — Base Sepolia",
   "scripts": {

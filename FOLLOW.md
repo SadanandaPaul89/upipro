@@ -300,7 +300,7 @@ p { color: #666; margin-bottom: 16px; line-height: 1.6; }
         <h2>Scan to Pay (UPI-style)</h2>
         <div class="qr-box">
           <div class="qr-img">[ QR CODE ]<br>Simulated UPI</div>
-          <p style="font-size:14px; color:#666;">UPI ID: escrowpay@blockchain</p>
+          <p style="font-size:14px; color:#666;">UPI ID: EscrowPay@blockchain</p>
           <p style="font-size:20px; font-weight:700; color:#00d4aa;" id="qrAmount">₹ --</p>
           <p style="font-size:12px; color:#999;">This is a simulated UPI layer. Payment is secured by blockchain escrow.</p>
           <button class="btn btn-primary" onclick="createEscrow()" style="margin-top:16px; width:100%;">
